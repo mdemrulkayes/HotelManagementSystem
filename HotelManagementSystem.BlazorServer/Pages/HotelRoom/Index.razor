@@ -1,4 +1,5 @@
 @page "/hotel-rooms"
+@attribute [Authorize(Roles = AdminAccess.Roles)]
 @inherits IndexBase
 
 <PageTitle>Rooms - Hotel Admin</PageTitle>

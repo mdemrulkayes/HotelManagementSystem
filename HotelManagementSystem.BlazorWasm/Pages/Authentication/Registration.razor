@@ -1,25 +1,43 @@
 @page "/registration"
 @page "/register"
-@using HotelManagementSystem.BlazorWasm.Auth
 @inject SignInService SignInFlow
+@inject NavigationManager Navigation
 
-<PageTitle>Register - Hotel Reservations</PageTitle>
+<PageTitle>Create an account - Hotel Reservations</PageTitle>
 
 <div class="narrow">
     <PageHeader Title="Create an account" />
-    <div class="panel">
-        @{ var providers = SignInFlow.Providers.Where(p => p.SupportsRegistration).ToList(); }
-        @if (providers.Count == 0)
+    <div class="panel form">
+        @if (!SignInFlow.IsAvailable)
         {
-            <p>Accounts are created at your sign-in provider. <a href="login">Go to sign in</a></p>
+            <ErrorState Message="@SignInText.Unavailable" />
+            <p><a href="hotel/rooms">Browse rooms</a></p>
         }
-        @foreach (var provider in providers)
+        else if (Providers.Count == 0)
         {
-            <p>
-                <a class="btn btn-primary" href="@SignInService.Href(provider.Key, null, register: true)">
-                    @(providers.Count == 1 ? "Create account" : $"Create account with {provider.DisplayName}")
-                </a>
-            </p>
+            <p>Accounts are created at your sign-in provider.</p>
+            <a href="login">Go to sign in</a>
+        }
+        else if (Providers.Count == 1)
+        {
+            <p role="status">Opening sign-in...</p>
+        }
+        else
+        {
+            foreach (var provider in Providers)
+            {
+                <a class="btn btn-secondary" href="@SignInService.Href(provider.Key, null, register: true)">Continue with @provider.DisplayName</a>
+            }
         }
     </div>
 </div>
+
+@code {
+    private List<AuthProviderInfo> Providers => SignInFlow.Providers.Where(p => p.SupportsRegistration).ToList();
+
+    protected override void OnInitialized()
+    {
+        if (Providers is [var only])
+            Navigation.NavigateTo(SignInService.Href(only.Key, null, register: true), replace: true);
+    }
+}

@@ -47,19 +47,17 @@
     private async Task ConfirmAsync()
     {
         _state = State.Checking;
-        var order = await LocalStorage.GetItemAsync<RoomOrderDTO>("OrderDetails");
+        var order = await LocalStorage.ReadAsync<RoomOrderDTO>("OrderDetails");
         if (order is null)
         {
             _state = State.Nothing;
             return;
         }
 
-        var roomId = await LocalStorage.GetItemAsync<int>("RoomId");
         _orderId = order.Id;
         try
         {
-            if (await Rooms.MarkPaymentSuccessful(order) is null) return;
-            if (await Rooms.MarkAsBooked(roomId) is null) return;
+            if (await Rooms.VerifyPayment(order.Id) is null) return;
         }
         catch (ApiException e)
         {
@@ -70,7 +68,6 @@
         }
 
         await LocalStorage.RemoveItemAsync("OrderDetails");
-        await LocalStorage.RemoveItemAsync("RoomId");
         await LocalStorage.RemoveItemAsync("InitialRoomBookingInfo");
         _state = State.Booked;
     }

@@ -2,7 +2,7 @@ using System.Net;
 using Bunit;
 using Common.Contracts.Accounts;
 using Common.Contracts.Bookings;
-using HotelManagementSystem.BlazorWasm.Core;
+using HotelManagementSystem.BlazorWasm.Auth;
 using Common.Contracts.Rooms;
 using HotelManagementSystem.BlazorWasm.Service;
 using HotelManagementSystem.BlazorWasm.Shared;
@@ -22,26 +22,6 @@ public class GuestPageTests : GuestContext
         Id = 2, Name = "Sea View 2", RegularRate = 120.50m, Occupancy = 2, SqrFt = 320, Details = "A room.",
         IsBooked = booked, HotelRoomImages = []
     };
-
-    [Fact]
-    public async Task Layout_ShowsTheUser_AsSoonAsSignInSucceeds()
-    {
-        Api.On("POST /api/account/signin", HttpStatusCode.OK, new { id = "u1", name = "Ann Guest", token = "t" });
-        var layout = Render<MainLayout>();
-        Assert.Contains("Sign in", layout.Find("header").TextContent);
-
-        await Services.GetRequiredService<IAuthenticationService>().SignIn(new AuthenticationDTO
-        {
-            UserName = "ann@example.test", Password = "Demo!Pass1",
-        });
-
-        layout.WaitForAssertion(() =>
-        {
-            Assert.Contains("Ann Guest", layout.Find("header").TextContent);
-            Assert.Contains("Sign out", layout.Find("header").TextContent);
-            Assert.DoesNotContain("Register", layout.Find("header").TextContent);
-        });
-    }
 
     [Fact]
     public void Layout_SaysSo_WhenThereIsNoApiAddress()
@@ -120,7 +100,7 @@ public class GuestPageTests : GuestContext
             new { detail = "Payment is not available right now.", referenceId = "ref-9" });
         var page = Render<RoomDetails>(p => p.Add(x => x.Id, 2));
         page.WaitForElement("#check-out");
-        Assert.Equal("Ann Guest", page.Find("#guest-name").GetAttribute("value"));
+        Assert.Contains("Ann Guest", page.Find(".booked-for").TextContent);
 
         page.Find("#check-out").Change("2027-01-15");
         page.WaitForAssertion(() => Assert.Equal("361.50 USD", page.Find(".folio-total dd").TextContent));
@@ -131,7 +111,7 @@ public class GuestPageTests : GuestContext
         {
             Assert.Contains("Payment is not available right now.", page.Find("[role=alert]").TextContent);
             Assert.Contains("ref-9", page.Find("[role=alert]").TextContent);
-            Assert.Equal("Ann Guest", page.Find("#guest-name").GetAttribute("value"));
+            Assert.Contains("Ann Guest", page.Find(".booked-for").TextContent);
         });
         Assert.Contains("\"amount\":362", Api.Calls.Single(c => c.Route == "POST /api/StripePayment").Body);
         Assert.DoesNotContain(Api.Calls, c => c.Route.Contains("roomorder"));
@@ -152,17 +132,33 @@ public class GuestPageTests : GuestContext
     }
 
     [Fact]
-    public async Task RoomPage_ExpiredSession_SignsOutAndReturnsHereAfterSignIn()
+    public async Task RoomPage_ExpiredSession_MarksTheSessionEnded()
     {
-        var authentication = await SignInAsync();
+        var account = await SignInAsync();
         Api.On("GET /api/hotelrooms/2", HttpStatusCode.Unauthorized, "");
-        var navigation = Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo("hotel/room-details/2");
 
         Render<RoomDetails>(p => p.Add(x => x.Id, 2));
 
-        Assert.Null(authentication.User);
-        Assert.EndsWith("login?returnUrl=%2Fhotel%2Froom-details%2F2", navigation.Uri);
+        Assert.True(account.SessionEnded);
+    }
+
+    [Fact]
+    public async Task RoomPage_AfterSignOutInAnotherTab_StartsNoCheckout()
+    {
+        JSInterop.Setup<string?>("sessionStorage.getItem", GuestAccount.SignedInAtKey).SetResult("1000");
+        var account = await SignInAsync();
+        Api.On("GET /api/hotelrooms/2", HttpStatusCode.OK, Room());
+        var page = Render<RoomDetails>(p => p.Add(x => x.Id, 2));
+        page.WaitForElement("#check-out");
+
+        await Storage.SetItemAsync(GuestAccount.SignOutMarkKey, new { Subject = "s1", At = 2000L },
+            Xunit.TestContext.Current.CancellationToken);
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() => Assert.True(account.SessionEnded));
+        Assert.DoesNotContain(Api.Calls, c => c.Route == "POST /api/StripePayment");
+        Assert.Contains(JSInterop.Invocations["sessionStorage.removeItem"],
+            call => (string)call.Arguments[0]! == "oidc.user:https://hotel.test:hms-guest");
     }
 
     [Fact]
@@ -179,12 +175,37 @@ public class GuestPageTests : GuestContext
     {
         await SignInAsync();
         await Storage.SetItemAsync("OrderDetails", new RoomOrderDTO { Id = 10 }, Xunit.TestContext.Current.CancellationToken);
-        Api.Fail("POST /api/RoomOrder/mark_payment_successful");
+        Api.Fail("POST /api/roomorder/10/verify");
 
         var page = Render<Success>();
 
         page.WaitForAssertion(() => Assert.Equal("We couldn't check your booking", page.Find("h1").TextContent));
         Assert.DoesNotContain("is booked", page.Markup);
         Assert.NotNull(await Storage.GetItemAsync<RoomOrderDTO>("OrderDetails", Xunit.TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SuccessPage_VerifiesTheOrderOnce_AndForgetsIt()
+    {
+        await SignInAsync();
+        await Storage.SetItemAsync("OrderDetails", new RoomOrderDTO { Id = 10 }, Xunit.TestContext.Current.CancellationToken);
+        Api.On("POST /api/roomorder/10/verify", HttpStatusCode.OK, new RoomOrderDTO { Id = 10 });
+
+        var page = Render<Success>();
+
+        page.WaitForAssertion(() => Assert.Equal("Your room is booked", page.Find("h1").TextContent));
+        Assert.Single(Api.Calls, c => c.Route == "POST /api/roomorder/10/verify");
+        Assert.Null(await Storage.GetItemAsync<RoomOrderDTO>("OrderDetails", Xunit.TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SuccessPage_WithADamagedStoredOrder_RemovesIt()
+    {
+        await Storage.SetItemAsStringAsync("OrderDetails", "{not json", Xunit.TestContext.Current.CancellationToken);
+
+        var page = Render<Success>();
+
+        page.WaitForAssertion(() => Assert.Equal("Booking not found", page.Find("h1").TextContent));
+        Assert.False(await Storage.ContainKeyAsync("OrderDetails", Xunit.TestContext.Current.CancellationToken));
     }
 }

@@ -1,27 +1,45 @@
 @page "/login"
-@using HotelManagementSystem.BlazorWasm.Auth
+@page "/sign-in"
 @inject SignInService SignInFlow
+@inject GuestAccount Account
+@inject NavigationManager Navigation
 
 <PageTitle>Sign in - Hotel Reservations</PageTitle>
 
 <div class="narrow">
     <PageHeader Title="Sign in" />
-    <div class="panel">
-        @if (SignInFlow.Providers.Count == 0)
+    <div class="panel form">
+        @if (!SignInFlow.IsAvailable)
         {
-            <ErrorState Message="We can't reach the sign-in service right now. Try again in a moment." />
+            <ErrorState Message="@SignInText.Unavailable" />
+            <p><a href="hotel/rooms">Browse rooms</a></p>
         }
-        @foreach (var provider in SignInFlow.Providers)
+        else if (SignInFlow.Providers.Count == 0)
         {
-            <p>
-                <a class="btn btn-primary" href="@SignInService.Href(provider.Key, Back)">
-                    @(SignInFlow.Providers.Count == 1 ? "Sign in" : $"Sign in with {provider.DisplayName}")
-                </a>
-            </p>
+            <ErrorState Message="Sign-in isn't set up." />
+        }
+        else if (SignInFlow.Providers.Count == 1)
+        {
+            <p role="status">Opening sign-in...</p>
+        }
+        else
+        {
+            foreach (var provider in SignInFlow.Providers)
+            {
+                <a class="btn btn-secondary" href="@SignInService.Href(provider.Key, Back)">Continue with @provider.DisplayName</a>
+            }
         }
     </div>
 </div>
 
 @code {
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? Back { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Account.IsSignedIn)
+            Navigation.NavigateTo(Helpers.ReturnUrl.Local(Back), replace: true);
+        else if (SignInFlow.Providers is [var only])
+            Navigation.NavigateTo(SignInService.Href(only.Key, Back), replace: true);
+    }
 }

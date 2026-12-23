@@ -1,12 +1,11 @@
 using Common.Contracts.Bookings;
+using HotelManagementSystem.BlazorWasm.Auth;
 using HotelManagementSystem.BlazorWasm.Core;
-using Microsoft.AspNetCore.Components;
 
 namespace HotelManagementSystem.BlazorWasm.Service;
 
-public class StripePaymentService(ApiClient api, IAuthenticationService authentication, NavigationManager navigation)
-    : IStripePaymentService
+public class StripePaymentService(ApiClient api, SessionMonitor session) : IStripePaymentService
 {
-    public Task<StripeSessionDTO?> Checkout(StripePaymentDTO model) => authentication.RunAsync(navigation,
-        token => api.PostAsync<StripeSessionDTO>("StripePayment", model, token));
+    public Task<StripeSessionDTO?> Checkout(StripePaymentDTO model) =>
+        session.RunAsync(() => api.PostAsync<StripeSessionDTO>("StripePayment", model));
 }

@@ -1,6 +1,6 @@
 @page "/hotel/rooms"
 @inject IHotelRoomService Rooms
-@inject IAuthenticationService Authentication
+@inject GuestAccount Account
 @inject ILocalStorageService LocalStorage
 @inject TimeProvider Clock
 @using Blazored.LocalStorage
@@ -56,7 +56,7 @@ else
                     <p>@Display.Count(_stay.Nights, "night")</p>
                     <p class="room-rate">@Display.Money(room.RegularRate) a night</p>
                     <a class="btn btn-primary" href="@($"hotel/room-details/{room.Id}")">
-                        @(Authentication.User is null ? "Sign in to view and book" : "View room")<span class="visually-hidden">: @room.Name</span>
+                        @(Account.IsSignedIn ? "View room" : "Sign in to view and book")<span class="visually-hidden">: @room.Name</span>
                     </a>
                 </div>
             </li>
@@ -74,7 +74,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         _stay = HomeModelVm.Tonight(Clock);
-        var stored = await LocalStorage.GetItemAsync<HomeModelVm>("InitialRoomBookingInfo");
+        var stored = await LocalStorage.ReadAsync<HomeModelVm>("InitialRoomBookingInfo");
         if (stored is { Nights: > 0 }) _stay = stored;
 
         await LoadAsync();

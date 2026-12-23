@@ -1,5 +1,6 @@
 @page "/hotel-room/create"
 @page "/hotel-room/edit/{Id:int}"
+@attribute [Authorize(Roles = AdminAccess.Roles)]
 @inherits CreateEditBase
 
 <PageTitle>@Heading - Hotel Admin</PageTitle>

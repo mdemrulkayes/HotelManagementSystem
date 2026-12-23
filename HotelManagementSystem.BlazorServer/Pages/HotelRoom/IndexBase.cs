@@ -8,6 +8,7 @@ using Common.Contracts.Rooms;
 using HotelManagementSystem.BlazorServer.Hosting;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -21,9 +22,7 @@ public class IndexBase : OwningComponentBase
     private bool _focusHeading;
 
     [Inject]
-    private IAuthenticationService AuthService { get; set; } = default!;
-    [Inject]
-    private NavigationManager NavigationManager { get; set; } = default!;
+    private AuthenticationStateProvider Authentication { get; set; } = default!;
     [Inject]
     private Notices Notices { get; set; } = default!;
     [Inject]
@@ -48,11 +47,9 @@ public class IndexBase : OwningComponentBase
 
     protected override async Task OnInitializedAsync()
     {
-        if (!await AuthService.IsUserAuthorized())
-        {
-            NavigationManager.NavigateTo("login", true);
-            return;
-        }
+        // The route already refuses others; this keeps the data unread if the page is ever rendered elsewhere.
+        if (await AdminAccess.ActorAsync(Authentication) is null) return;
+
         SuccessMessage = Notices.Take();
         _repository = ScopedServices.GetRequiredService<IHotelRepository>();
         await LoadAsync();
@@ -88,7 +85,14 @@ public class IndexBase : OwningComponentBase
         DeleteError = null;
         try
         {
-            await _repository.DeleteHotelRoom(RoomToDelete.Id, AuthService.User!.Id);
+            if (await AdminAccess.ActorAsync(Authentication) is not { } actor)
+            {
+                RoomToDelete = null;
+                IsDeleting = false;
+                return;
+            }
+
+            await _repository.DeleteHotelRoom(RoomToDelete.Id, actor.UserId);
             RoomToDelete = null;
             SuccessMessage = "Hotel Room Deleted successfully";
             await LoadAsync();

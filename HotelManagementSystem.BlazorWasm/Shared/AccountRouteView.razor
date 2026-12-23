@@ -1,0 +1,81 @@
+@implements IDisposable
+@inject GuestAccount Account
+@inject NavigationManager Navigation
+@using System.Reflection
+
+@* Shows a page marked [Authorize] only to a signed-in person with an account and one of its roles. *@
+
+@if (_required is null || Allowed)
+{
+    <RouteView RouteData="RouteData" DefaultLayout="typeof(MainLayout)" />
+}
+else
+{
+    <CascadingValue Name="AccountGate" Value="true" IsFixed="true">
+        <LayoutView Layout="typeof(MainLayout)">
+            @if (Account.SessionEnded)
+            {
+                <h1 class="visually-hidden">Session ended</h1>
+            }
+            else if (!Account.IsSignedIn)
+            {
+                <h1>Sign in to continue</h1>
+            }
+            else if (Account.Error is { } error)
+            {
+                <h1>Your account</h1>
+                <ErrorState Message="@error.Message" ReferenceId="@error.ReferenceId" OnRetry="Account.ReloadAsync" />
+            }
+            else if (Account.Me is null)
+            {
+                <h1>Your account</h1>
+                <LoadingState What="your account" OnRetry="Account.ReloadAsync" />
+            }
+            else if (Account.IsBlocked)
+            {
+                <div class="narrow panel">
+                    <h1>We couldn't connect your earlier bookings</h1>
+                    <p>@LinkNotice.Explain(Account.Me)</p>
+                    <p class="page-actions">
+                        <a class="btn btn-primary" href="logout">Sign out</a>
+                        <a class="btn btn-secondary" href="hotel/rooms">Browse rooms</a>
+                    </p>
+                </div>
+            }
+            else
+            {
+                <div class="narrow panel">
+                    <h1>You don't have access to this page</h1>
+                    <p class="page-actions">
+                        <a class="btn btn-primary" href="">Go home</a>
+                        <a class="btn btn-secondary" href="logout">Sign out</a>
+                    </p>
+                </div>
+            }
+        </LayoutView>
+    </CascadingValue>
+}
+
+@code {
+    private AuthorizeAttribute? _required;
+
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+
+    private bool Allowed => Account.IsSignedIn && !Account.IsBlocked && Account.Me is { } me
+        && (_required?.Roles is not { } roles || roles.Split(',').Any(me.Roles.Contains));
+
+    protected override void OnInitialized() => Account.Changed += OnAccountChanged;
+
+    protected override void OnParametersSet() => _required = RouteData.PageType.GetCustomAttribute<AuthorizeAttribute>();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // A visitor is sent to sign in and comes back here. After a session ends the banner offers it instead.
+        if (_required is not null && !Account.IsSignedIn && !Account.SessionEnded)
+            Navigation.NavigateTo(ReturnUrl.SignIn(Navigation), replace: true);
+    }
+
+    private void OnAccountChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Account.Changed -= OnAccountChanged;
+}

@@ -1,6 +1,6 @@
 @inject IJSRuntime Js
 
-<div class="@($"banner banner-{Tone.ToString().ToLowerInvariant()}")" role="@(Tone == Tone.Danger ? "alert" : "status")">
+<div class="@($"banner banner-{Tone.ToString().ToLowerInvariant()}")" role="@(Assertive || Tone == Tone.Danger ? "alert" : "status")">
     <Icon Name="IconFor" />
     <div class="banner-body">
         @if (!string.IsNullOrEmpty(Title))
@@ -34,6 +34,8 @@
     private bool _copied;
 
     [Parameter] public Tone Tone { get; set; } = Tone.Info;
+    /// <summary>Announce at once, as danger banners always do.</summary>
+    [Parameter] public bool Assertive { get; set; }
     [Parameter] public string? Title { get; set; }
     [Parameter] public string? Text { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }

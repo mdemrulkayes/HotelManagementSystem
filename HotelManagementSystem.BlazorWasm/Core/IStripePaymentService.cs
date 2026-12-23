@@ -4,6 +4,6 @@ namespace HotelManagementSystem.BlazorWasm.Core;
 
 public interface IStripePaymentService
 {
-    /// <summary>Null means the session had ended and the user was sent to sign in.</summary>
+    /// <summary>Null means the session had ended; the shell then says so.</summary>
     Task<StripeSessionDTO?> Checkout(StripePaymentDTO model);
 }

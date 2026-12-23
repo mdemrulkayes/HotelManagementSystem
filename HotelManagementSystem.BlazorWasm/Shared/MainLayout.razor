@@ -1,19 +1,21 @@
 @inherits LayoutComponentBase
 @implements IDisposable
-@inject IAuthenticationService Authentication
+@inject GuestAccount Account
+@inject SignInService SignInFlow
 @inject NavigationManager Navigation
 @inject ApiSettings Api
 
 <SkipLink />
 <SiteHeader Brand="Hotel Reservations">
     <li><NavLink href="hotel/rooms">Rooms</NavLink></li>
-    @if (Authentication.User is { } user)
+    @if (Account.IsSignedIn)
     {
         <li>
             <Disclosure CssClass="account">
-                <Summary><Icon Name="IconName.User" /><span class="account-name">@user.Name</span></Summary>
+                <Summary><Icon Name="IconName.User" /><span class="account-name">@Account.DisplayName</span></Summary>
                 <ChildContent>
                     <ul class="account-list">
+                        <li><NavLink href="profile">Profile</NavLink></li>
                         <li><a class="menu-link" href="logout">Sign out</a></li>
                     </ul>
                 </ChildContent>
@@ -22,8 +24,11 @@
     }
     else
     {
-        <li><NavLink href="login">Sign in</NavLink></li>
-        <li><NavLink href="registration">Register</NavLink></li>
+        <li><a class="menu-link" href="@SignInHref">Sign in</a></li>
+        @if (SignInFlow.Providers.Any(p => p.SupportsRegistration))
+        {
+            <li><NavLink href="registration">Register</NavLink></li>
+        }
     }
 </SiteHeader>
 
@@ -31,6 +36,26 @@
     @if (Api.BaseAddress is null)
     {
         <ErrorState Message="The site can't reach the hotel service right now. Try again later." />
+    }
+    @if (Account.SessionEnded)
+    {
+        <Banner Tone="Tone.Warning" Assertive="true" Text="Your session ended. Sign in again to continue.">
+            <Action>
+                <a class="btn btn-primary" href="@SignInHref">Sign in</a>
+            </Action>
+        </Banner>
+    }
+    else if (Account.IsBlocked && !InAccountGate)
+    {
+        <Banner Tone="Tone.Warning" Title="We couldn't connect your earlier bookings." Text="@LinkNotice.Explain(Account.Me!)">
+            <Action>
+                <a class="btn btn-secondary" href="logout">Sign out</a>
+            </Action>
+        </Banner>
+    }
+    @if (_signedOut && !Account.IsSignedIn)
+    {
+        <Banner Tone="Tone.Success" Text="You're signed out." OnDismiss="() => _signedOut = false" />
     }
     @Body
 </main>
@@ -40,9 +65,36 @@
 </footer>
 
 @code {
-    protected override void OnInitialized() => Authentication.Changed += OnAuthenticationChanged;
+    private bool _signedOut;
 
-    private void OnAuthenticationChanged() => InvokeAsync(StateHasChanged);
+    [CascadingParameter(Name = "AccountGate")] private bool InAccountGate { get; set; }
 
-    public void Dispose() => Authentication.Changed -= OnAuthenticationChanged;
+    /// <summary>Straight to the only provider, otherwise to the chooser; either way back to this page.</summary>
+    private string SignInHref
+    {
+        get
+        {
+            var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+            return SignInFlow.Providers is [var only]
+                ? SignInService.Href(only.Key, path)
+                : $"login?returnUrl={Uri.EscapeDataString(path)}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Account.Changed += Refresh;
+        Navigation.LocationChanged += OnLocationChanged;
+        _signedOut = await Account.TakeSignedOutNoticeAsync();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => Refresh();
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Account.Changed -= Refresh;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
 }

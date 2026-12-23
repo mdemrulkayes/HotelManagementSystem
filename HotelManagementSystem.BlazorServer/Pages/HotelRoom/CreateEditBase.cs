@@ -9,6 +9,7 @@ using DataAccess.Data;
 using HotelManagementSystem.BlazorServer.Hosting;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -32,7 +33,7 @@ public class CreateEditBase : OwningComponentBase
     [Inject]
     private IFileUpload FileUpload { get; set; } = default!;
     [Inject]
-    private IAuthenticationService AuthService { get; set; } = default!;
+    private AuthenticationStateProvider Authentication { get; set; } = default!;
     [Inject]
     private NavigationManager NavigationManager { get; set; } = default!;
     [Inject]
@@ -55,12 +56,10 @@ public class CreateEditBase : OwningComponentBase
 
     protected override async Task OnInitializedAsync()
     {
-        _authorized = await AuthService.IsUserAuthorized();
-        if (!_authorized)
-        {
-            NavigationManager.NavigateTo("login", true);
-            return;
-        }
+        // The route already refuses others; this keeps the data unread if the page is ever rendered elsewhere.
+        _authorized = await AdminAccess.ActorAsync(Authentication) is not null;
+        if (!_authorized) return;
+
         _rooms = ScopedServices.GetRequiredService<IHotelRepository>();
         _images = ScopedServices.GetRequiredService<IHotelImagesRepository>();
         await LoadAsync();
@@ -106,6 +105,12 @@ public class CreateEditBase : OwningComponentBase
         ErrorMessage = ReferenceId = null;
         try
         {
+            if (await AdminAccess.ActorAsync(Authentication) is not { } actor)
+            {
+                IsSaving = false;
+                return;
+            }
+
             var sameName = await _rooms.IsSameNameRoomAlreadyExists(Model.Name);
             if (sameName is not null && sameName.Id != Model.Id)
             {
@@ -114,7 +119,7 @@ public class CreateEditBase : OwningComponentBase
                 return;
             }
 
-            Model.UserId = AuthService.User!.Id;
+            Model.UserId = actor.UserId;
             if (IsNew)
             {
                 var created = await _rooms.CreateHotelRoom(Model);

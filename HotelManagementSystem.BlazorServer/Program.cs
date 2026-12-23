@@ -72,7 +72,6 @@ public class Program
         services.AddScoped<IHotelImagesRepository, HotelImagesRepository>();
         services.AddScoped<IFileUpload, FileUpload>();
         services.AddScoped<Notices>();
-        services.AddScoped<IAuthenticationService, ProviderAuthenticationService>();
 
         var app = builder.Build();
 

@@ -1,27 +1,40 @@
 @page "/sign-in/{Key}"
 @inject SignInService SignInFlow
+@inject ProviderProbe Probe
 
 <PageTitle>Sign in - Hotel Reservations</PageTitle>
 
 <div class="narrow">
-    @if (_unknown)
-    {
-        <ErrorState Message="We can't reach the sign-in service right now. Try again in a moment." />
-        <p><a href="">Go to the home page</a></p>
-    }
-    else
-    {
-        <p role="status">Opening sign-in...</p>
-    }
+    <PageHeader Title="Sign in" />
+    <div class="panel form">
+        @if (_problem is null)
+        {
+            <p role="status">Opening sign-in...</p>
+        }
+        else
+        {
+            <ErrorState Message="@_problem" OnRetry="StartAsync" />
+            <p><a href="hotel/rooms">Browse rooms</a></p>
+        }
+    </div>
 </div>
 
 @code {
-    private bool _unknown;
+    private string? _problem;
 
     [Parameter] public string Key { get; set; } = "";
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? Back { get; set; }
     [SupplyParameterFromQuery(Name = "register")] public bool Register { get; set; }
 
-    protected override async Task OnInitializedAsync() =>
-        _unknown = !await SignInFlow.StartAsync(Key, Back, Register);
+    protected override Task OnInitializedAsync() => StartAsync();
+
+    private async Task StartAsync()
+    {
+        _problem = null;
+        var provider = SignInFlow.Providers.FirstOrDefault(p => p.Key == Key);
+        if (provider is null)
+            _problem = SignInFlow.IsAvailable ? "Sign-in isn't set up." : SignInText.Unavailable;
+        else if (!await Probe.IsReachableAsync(provider.Authority) || !await SignInFlow.StartAsync(Key, Back, Register))
+            _problem = SignInText.Unavailable;
+    }
 }

@@ -1,6 +1,6 @@
 @implements IDisposable
 @implements IAsyncDisposable
-@inject IAuthenticationService Authentication
+@using Business.Accounts
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
 
@@ -32,28 +32,44 @@
     private ElementReference _drawer;
     private IJSObjectReference? _module;
     private bool _open;
-    private bool _loaded;
+    private bool _signedIn;
+    private bool _allowed;
     private string? _userName;
 
-    protected override async Task OnInitializedAsync()
+    [CascadingParameter] private Task<AuthenticationState> State { get; set; } = default!;
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    protected override async Task OnParametersSetAsync()
     {
-        Navigation.LocationChanged += OnLocationChanged;
-        await Authentication.Initialize();
-        _userName = Authentication.IsLoggedIn ? Authentication.User?.Name : null;
-        _loaded = true;
+        var user = (await State).User;
+        _signedIn = user.Identity?.IsAuthenticated == true;
+        _allowed = AdminAccess.IsAllowed(user);
+        var account = _signedIn ? AccountClaims.Read(user) : null;
+        _userName = account?.Name ?? account?.Email;
     }
 
     private RenderFragment Links => @<nav aria-label="Main">
-        <ul class="nav-list">
-            <li><NavLink href="hotel-rooms">Rooms</NavLink></li>
-        </ul>
+        @if (_allowed)
+        {
+            <ul class="nav-list">
+                <li><NavLink href="hotel-rooms">Rooms</NavLink></li>
+            </ul>
+        }
         <ul class="nav-list nav-account">
-            @if (_userName is not null)
+            @if (_signedIn)
             {
-                <li class="nav-user"><Icon Name="IconName.User" /><span>@_userName</span></li>
-                <li><NavLink href="logout">Sign out</NavLink></li>
+                if (_userName is not null)
+                {
+                    <li class="nav-user"><Icon Name="IconName.User" /><span>@_userName</span></li>
+                }
+                if (_allowed)
+                {
+                    <li><NavLink href="profile">Profile</NavLink></li>
+                }
+                <li><SignOutForm CssClass="nav-signout" /></li>
             }
-            else if (_loaded)
+            else
             {
                 <li><NavLink href="login">Sign in</NavLink></li>
             }

@@ -23,14 +23,15 @@ public class Program
         // Registers the HttpClient too: it adds the access token to calls to the API.
         await builder.AddHmsGuestAuthenticationAsync(api);
         builder.Services.AddScoped<ApiClient>();
-        builder.Services.AddScoped<IAuthenticationService, ProviderAuthenticationService>();
+        builder.Services.AddScoped<GuestAccount>();
+        builder.Services.AddScoped(_ => new ProviderProbe(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }));
         builder.Services.AddScoped<IHotelRoomService, HotelRoomService>();
         builder.Services.AddScoped<IStripePaymentService, StripePaymentService>();
         builder.Services.AddBlazoredLocalStorage();
 
         var host = builder.Build();
 
-        await host.Services.GetRequiredService<IAuthenticationService>().Initialize();
+        await host.Services.GetRequiredService<GuestAccount>().Initialize();
 
         await host.RunAsync();
     }

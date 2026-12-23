@@ -1,32 +1,28 @@
-using System.Net;
 using Bunit;
 using Business.Core;
 using Common.Contracts.Accounts;
 using Common.Contracts.Rooms;
-using HotelManagementSystem.BlazorServer.Data;
-using HotelManagementSystem.BlazorServer.Pages.Authentication;
 using HotelManagementSystem.BlazorServer.Pages.HotelRoom;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using RoomList = HotelManagementSystem.BlazorServer.Pages.HotelRoom.Index;
 
 namespace HotelManagementSystem.UnitTests.Admin;
 
 public sealed class AdminPageTests : BunitContext
 {
-    private readonly FakeAuthentication _authentication = FakeAuthentication.SignedIn();
+    private readonly FakeState _state = new();
     private readonly FakeRooms _rooms = new();
     private readonly FakeFiles _files = new();
 
     public AdminPageTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddSingleton<IAuthenticationService>(_authentication);
+        Services.AddSingleton<AuthenticationStateProvider>(_state);
+        Services.AddCascadingAuthenticationState();
         Services.AddSingleton<IHotelRepository>(_rooms);
         Services.AddSingleton<IHotelImagesRepository>(_rooms);
         Services.AddSingleton<IFileUpload>(_files);
@@ -141,22 +137,16 @@ public sealed class AdminPageTests : BunitContext
         Assert.True(page.Find("button[type=submit]").HasAttribute("disabled"));
     }
 
-    [Theory]
-    [InlineData(HttpStatusCode.InternalServerError, """{"errorMessage":"secret detail","referenceId":"abc123"}""",
-        "Something went wrong on our side. Try again.")]
-    [InlineData(HttpStatusCode.BadRequest, """{"errorMessage":"Too short.</br />Needs a digit.</br />"}""",
-        "Too short.\nNeeds a digit.")]
-    [InlineData(HttpStatusCode.BadGateway, "<html>secret detail</html>", "Something went wrong on our side. Try again.")]
-    public async Task Account_failures_carry_text_for_people(HttpStatusCode status, string body, string expected)
+    [Fact]
+    public void A_page_that_lost_its_role_no_longer_deletes()
     {
-        var client = new HttpClient(new JsonHandler(status, body)) { BaseAddress = new Uri("http://api.test/api/") };
-        var service = new AuthenticationService(client,
-            new ProtectedSessionStorage(JSInterop.JSRuntime, new EphemeralDataProtectionProvider()),
-            NullLogger<AuthenticationService>.Instance);
+        _rooms.Rooms.Add(Room(1, "Sea View"));
+        var page = Render<RoomList>();
+        page.Find("tbody button").Click();
+        _state.SignIn(FakeState.Principal(AppRoles.User));
 
-        var failure = await Assert.ThrowsAsync<AccountException>(
-            () => service.ForgotPassword(new ForgotPasswordDTO { Email = "a@example.test" }));
+        page.Find(".dialog-actions .btn-danger").Click();
 
-        Assert.Equal(expected, failure.Message);
+        Assert.Single(_rooms.Rooms);
     }
 }

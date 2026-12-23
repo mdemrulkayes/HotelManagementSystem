@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -12,12 +11,14 @@ public sealed class ApiClient(HttpClient client)
     public const string ServerErrorText = "Something went wrong on our side. Try again.";
     public const string RefusedText = "The request was refused.";
 
-    public Task<T> GetAsync<T>(string path, string? token = null) => SendAsync<T>(HttpMethod.Get, path, null, token);
+    // No token here: the HttpClient adds it to calls to the API.
+    public Task<T> GetAsync<T>(string path) => SendAsync<T>(HttpMethod.Get, path, null);
 
-    public Task<T> PostAsync<T>(string path, object body, string? token = null) =>
-        SendAsync<T>(HttpMethod.Post, path, body, token);
+    public Task<T> PostAsync<T>(string path, object? body = null) => SendAsync<T>(HttpMethod.Post, path, body);
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, string? token)
+    public Task<T> PutAsync<T>(string path, object body) => SendAsync<T>(HttpMethod.Put, path, body);
+
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body)
     {
         if (client.BaseAddress is null)
             throw new ApiException(UnreachableText);
@@ -25,8 +26,6 @@ public sealed class ApiClient(HttpClient client)
         using var request = new HttpRequestMessage(method, path);
         if (body is not null)
             request.Content = JsonContent.Create(body, body.GetType());
-        if (!string.IsNullOrEmpty(token))
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         try
         {

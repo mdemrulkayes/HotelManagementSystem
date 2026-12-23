@@ -34,6 +34,6 @@
 </html>
 
 @code {
-    // Protected session storage cannot be read while prerendering.
+    // No prerendering, so a page loads its data once, in the circuit. The endpoint authorizes the first request.
     private static readonly IComponentRenderMode InteractiveNoPrerender = new InteractiveServerRenderMode(prerender: false);
 }

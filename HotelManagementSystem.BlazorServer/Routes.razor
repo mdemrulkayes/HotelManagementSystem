@@ -1,7 +1,24 @@
 <ReferencedErrorBoundary>
     <Router AppAssembly="@typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
         <Found Context="routeData">
-            <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                <Authorizing>
+                    <LoadingState What="the page" />
+                </Authorizing>
+                <NotAuthorized Context="state">
+                    @if (state.User.Identity?.IsAuthenticated == true)
+                    {
+                        <AccessDenied />
+                    }
+                    else
+                    {
+                        <PageTitle>Sign in - Hotel Admin</PageTitle>
+                        <PageHeader Title="Sign in" />
+                        <Banner Tone="Tone.Warning" Text="Sign in to continue." />
+                        <a class="btn btn-primary" href="login">Sign in</a>
+                    }
+                </NotAuthorized>
+            </AuthorizeRouteView>
             <FocusOnNavigate RouteData="@routeData" Selector="h1" />
         </Found>
     </Router>

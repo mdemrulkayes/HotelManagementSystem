@@ -1,11 +1,15 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Blazored.LocalStorage;
 using Bunit;
 using Common.Contracts.Accounts;
+using HotelManagementSystem.BlazorWasm.Auth;
 using HotelManagementSystem.BlazorWasm.Core;
 using HotelManagementSystem.BlazorWasm.Service;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HotelManagementSystem.UnitTests.Guest;
@@ -25,20 +29,68 @@ public abstract class GuestContext : BunitContext
         Services.AddSingleton<ApiSettings>(new ApiSettings(client.BaseAddress));
         Services.AddSingleton<ILocalStorageService>(Storage);
         Services.AddScoped<ApiClient>();
-        Services.AddScoped<IAuthenticationService, AuthenticationService>();
+        Services.AddSingleton<SessionMonitor>();
+        Services.AddSingleton<AuthenticationStateProvider>(Auth);
+        Services.AddSingleton<ProviderProbe>(Probe);
+        Services.AddScoped(_ => SignInSetup);
+        Services.AddScoped<GuestAccount>();
+        Services.AddScoped(services => new SignInService(SignInSetup,
+            services.GetRequiredService<NavigationManager>(), JSInterop.JSRuntime));
         Services.AddScoped<IHotelRoomService, HotelRoomService>();
         Services.AddScoped<IStripePaymentService, StripePaymentService>();
     }
 
-    protected async Task<IAuthenticationService> SignInAsync()
+    internal FakeAuthState Auth { get; } = new();
+    internal FakeProbe Probe { get; } = new();
+
+    /// <summary>One provider that offers registration; set before the first render for another setup.</summary>
+    internal GuestSignInConfig SignInSetup { get; set; } = Setup(Provider("hotel", "Hotel ID"));
+
+    internal static AuthProviderInfo Provider(string key, string name, bool registration = true) =>
+        new(key, name, $"https://{key}.test", "hms-guest", ["openid"], registration);
+
+    internal static GuestSignInConfig Setup(params AuthProviderInfo[] providers) =>
+        new(new PublicConfig(providers, PaymentsSimulated: false), providers.FirstOrDefault());
+
+    internal static Me Person(LinkStatus status = LinkStatus.Ok, string? phone = null, params string[] roles) =>
+        new("Ann Guest", "ann@example.test", phone, status != LinkStatus.Ok ? [] : roles is [] ? ["User"] : roles,
+            status, "hotel", "Hotel ID", "https://hotel.test/account");
+
+    protected async Task<GuestAccount> SignInAsync(Me? me = null)
     {
-        await Storage.SetItemAsync("UserDetails",
-            new UserDTO { Id = "u1", Name = "Ann Guest", Email = "ann@example.test", Token = "token" });
-        await Storage.SetItemAsync("IsLoggedIn", true);
-        var authentication = Services.GetRequiredService<IAuthenticationService>();
-        await authentication.Initialize();
-        return authentication;
+        Api.On("GET /api/me", HttpStatusCode.OK, me ?? Person());
+        Auth.SignIn();
+        var account = Services.GetRequiredService<GuestAccount>();
+        await account.Initialize();
+        await account.WhenLoaded();
+        return account;
     }
+}
+
+internal sealed class FakeAuthState : AuthenticationStateProvider
+{
+    private ClaimsPrincipal _user = new(new ClaimsIdentity());
+
+    public Exception? Failure { get; set; }
+
+    public override Task<AuthenticationState> GetAuthenticationStateAsync()
+    {
+        if (Failure is not { } failure)
+            return Task.FromResult(new AuthenticationState(_user));
+
+        Failure = null;
+        return Task.FromException<AuthenticationState>(failure);
+    }
+
+    public void SignIn() => _user = new ClaimsPrincipal(new ClaimsIdentity(
+        [new Claim("sub", "s1"), new Claim("name", "Ann Guest")], "test"));
+}
+
+internal sealed class FakeProbe() : ProviderProbe(new HttpClient())
+{
+    public bool Reachable { get; set; } = true;
+
+    public override Task<bool> IsReachableAsync(string authority) => Task.FromResult(Reachable);
 }
 
 internal sealed class FixedClock : TimeProvider

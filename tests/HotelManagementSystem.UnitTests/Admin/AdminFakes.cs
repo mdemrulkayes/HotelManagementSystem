@@ -1,47 +1,60 @@
-using System.Net;
-using System.Text;
+using System.Security.Claims;
+using Business.Accounts;
 using Business.Core;
+using Business.Shared;
 using Common.Contracts.Accounts;
 using Common.Contracts.Rooms;
 using Common.Contracts.Shared;
 using DataAccess.Data;
+using Microsoft.AspNetCore.Components.Authorization;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components.Forms;
 
 namespace HotelManagementSystem.UnitTests.Admin;
 
-internal sealed class FakeAuthentication : IAuthenticationService
+/// <summary>The identity of the circuit, as the sign-in of the real site would build it.</summary>
+internal sealed class FakeState : AuthenticationStateProvider
 {
-    public UserDTO? User { get; set; }
-    public bool IsLoggedIn { get; set; }
-    public string SignInRole { get; set; } = "Admin";
+    private ClaimsPrincipal _user = Principal(AppRoles.Admin);
 
-    public static FakeAuthentication SignedIn() => new()
-    {
-        IsLoggedIn = true,
-        User = new UserDTO { Id = "admin-1", Name = "Ada Admin", Role = "Admin" },
-    };
+    public static ClaimsPrincipal Anonymous => new(new ClaimsIdentity());
 
-    public Task<UserDTO> SignIn(AuthenticationDTO model)
+    public static ClaimsPrincipal Principal(string role, LinkStatus status = LinkStatus.Ok) =>
+        AccountClaims.Apply(new ClaimsPrincipal(new ClaimsIdentity([], "test")), new AccountResolution("test", status,
+            status == LinkStatus.Ok ? new Actor("user-1", "Ada Admin", new HashSet<string> { role }) : null,
+            "Ada Admin", "ada@example.test"));
+
+    public void SignIn(ClaimsPrincipal user)
     {
-        User = new UserDTO { Id = "u1", Name = "Someone", Role = SignInRole };
-        IsLoggedIn = true;
-        return Task.FromResult(User);
+        _user = user;
+        NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(user)));
     }
 
-    public Task Logout()
+    public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(_user));
+}
+
+internal sealed class FakeAccounts : IAccountService
+{
+    public string? Phone { get; private set; }
+    public string? AccountUrl { get; set; } = "https://provider.test/account";
+    public Exception? Failure { get; set; }
+
+    public Task<Me> GetAsync(AccountResolution account, CancellationToken ct) => Failure is null
+        ? Task.FromResult(new Me(account.Name, account.Email, Phone, [], account.LinkStatus, account.ProviderKey,
+            "Test Provider", AccountUrl))
+        : throw Failure;
+
+    public Task<Me> UpdatePhoneAsync(AccountResolution account, string? phone, CancellationToken ct)
     {
-        User = null;
-        IsLoggedIn = false;
-        return Task.CompletedTask;
+        if (phone == "abc")
+            throw new AppException(ErrorCodes.ValidationFailed, "Use 5 to 32 digits, spaces or + - ( ) .");
+
+        Phone = phone;
+        return GetAsync(account, ct);
     }
 
-    public Task Initialize() => Task.CompletedTask;
-    public Task<bool> IsUserAuthorized() => Task.FromResult(IsLoggedIn && User?.Role is "Admin" or "Developer");
-    public Task<SuccessModel> SignUp(UserRequestDTO model) => throw new NotSupportedException();
-    public Task<SuccessModel> ForgotPassword(ForgotPasswordDTO model) => throw new NotSupportedException();
-    public Task<SuccessModel> ResetPassword(PasswordResetDTO model) => throw new NotSupportedException();
-    public Task<SuccessModel> ConfirmEmail(ConfirmEmailDTO model) => throw new NotSupportedException();
+    public Task<AccountResolution> ResolveAsync(string providerKey, ClaimsPrincipal principal, CancellationToken ct) =>
+        throw new NotSupportedException();
 }
 
 internal sealed class FakeRooms : IHotelRepository, IHotelImagesRepository
@@ -116,10 +129,4 @@ internal sealed class BrowserFile(string name, byte[] content, long? claimedSize
         content.Length <= maxAllowedSize
             ? new MemoryStream(content, writable: false)
             : throw new IOException("Too large.");
-}
-
-internal sealed class JsonHandler(HttpStatusCode status, string body) : HttpMessageHandler
-{
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
 }

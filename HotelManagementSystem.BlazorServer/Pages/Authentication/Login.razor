@@ -1,34 +1,40 @@
 @page "/login"
 @layout AuthenticationLayout
-@using Common.Contracts.Accounts
 @using HotelManagementSystem.BlazorServer.Auth
 @using HotelManagementSystem.Hosting
 @using Microsoft.Extensions.Options
 @inject IOptions<SignInSettings> Providers
-@inject IAuthenticationService Authentication
-
-<PageTitle>Sign in - Hotel Admin</PageTitle>
-<PageHeader Title="Sign in" />
-
-@if (Message is not null)
-{
-    <Banner Tone="Tone.Danger" Text="@Message" />
-}
+@inject NavigationManager Navigation
 
 @if (_refused)
 {
-    <Banner Tone="Tone.Danger" Text="This account can't use the admin site. Sign out and use an administrator account." />
-    <p><a class="btn btn-secondary" href="logout">Sign out</a></p>
+    <AccessDenied />
 }
 else
 {
+    <PageTitle>Sign in - Hotel Admin</PageTitle>
+    <PageHeader Title="Hotel Admin" />
+
+    @if (Error == "session-ended")
+    {
+        <Banner Tone="Tone.Warning" Text="Your session ended. Sign in again to continue." />
+    }
+    else if (Error == "failed")
+    {
+        <Banner Tone="Tone.Danger" Text="Sign-in didn't finish. Nothing was changed." />
+    }
+    else if (Error == "unavailable")
+    {
+        <Banner Tone="Tone.Danger" Text="Sign-in is unavailable right now. Try again in a few minutes." />
+    }
+
     @foreach (var (key, provider) in Providers.Value.Providers)
     {
         @* A plain form: the router would treat a link as a page of this app. *@
         <form method="get" action="@AdminSession.SignInPath" class="form">
             <input type="hidden" name="provider" value="@key" />
             <input type="hidden" name="returnUrl" value="@AdminSession.LocalPath(ReturnUrl)" />
-            <Button Type="submit" Block Label="@(Providers.Value.Providers.Count == 1 ? "Sign in" : $"Sign in with {provider.DisplayName}")" />
+            <Button Type="submit" Block Label="@(Providers.Value.Providers.Count == 1 ? "Sign in" : $"Continue with {provider.DisplayName}")" />
         </form>
     }
 }
@@ -36,20 +42,19 @@ else
 @code {
     private bool _refused;
 
+    [CascadingParameter] private Task<AuthenticationState> State { get; set; } = default!;
+
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
 
-    private string? Message => Error switch
-    {
-        "unavailable" => "We can't reach the sign-in service right now. Try again in a moment.",
-        "failed" => "Sign-in didn't complete. Try again.",
-        "session-ended" => "Your session ended. Sign in again.",
-        _ => null,
-    };
-
     protected override async Task OnInitializedAsync()
     {
-        var authorized = await Authentication.IsUserAuthorized();
-        _refused = Authentication.IsLoggedIn && !authorized;
+        var user = (await State).User;
+        if (user.Identity?.IsAuthenticated != true) return;
+
+        if (AdminAccess.IsAllowed(user))
+            Navigation.NavigateTo("/", replace: true);
+        else
+            _refused = true;
     }
 }

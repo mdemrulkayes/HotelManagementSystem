@@ -1,0 +1,134 @@
+@page "/profile"
+@attribute [Authorize(Roles = AdminAccess.Roles)]
+@implements IDisposable
+@using System.Threading
+@using Microsoft.Extensions.Logging
+@using Business.Accounts
+@using Business.Shared
+@using Common.Contracts.Accounts
+@using Common.Contracts.Shared
+@inject IAccountService Accounts
+@inject ILogger<Profile> Logger
+
+<PageTitle>Profile - Hotel Admin</PageTitle>
+<PageHeader Title="Profile" />
+
+@if (_loadReference is not null)
+{
+    <ErrorState Message="@Failures.Text" ReferenceId="@_loadReference" OnRetry="LoadAsync" />
+}
+else if (_me is null)
+{
+    <LoadingState What="your profile" />
+}
+else
+{
+    <div class="panel profile">
+        <dl class="profile-facts">
+            <div>
+                <dt>Name</dt>
+                <dd>@(_me.Name ?? "Not provided") <span class="from-account">(from your account)</span></dd>
+            </div>
+            <div>
+                <dt>Email</dt>
+                <dd>@(_me.Email ?? "Not provided") <span class="from-account">(from your account)</span></dd>
+            </div>
+        </dl>
+
+        @if (_saved)
+        {
+            <Banner Tone="Tone.Success" Text="Phone number saved." OnDismiss="() => _saved = false" />
+        }
+        @if (_error is not null)
+        {
+            <Banner Tone="Tone.Danger" Text="@_error" ReferenceId="@_reference" />
+        }
+
+        <form class="form" @onsubmit="SaveAsync" novalidate>
+            <Field Label="Phone" Optional Error="@_phoneError" Context="field">
+                <input type="tel" autocomplete="tel" @bind="_phone" @attributes="field.Attributes" />
+            </Field>
+            <div>
+                <Button Type="submit" Label="Save phone" Busy="_saving" BusyLabel="Saving..." />
+            </div>
+        </form>
+
+        @if (_me.AccountUrl is { } url)
+        {
+            <p>
+                <a href="@url" target="_blank" rel="noopener noreferrer">
+                    Manage password and account (opens @_me.ProviderName)
+                    <Icon Name="IconName.External" Size="16" />
+                    <span class="visually-hidden">(opens in a new tab)</span>
+                </a>
+            </p>
+        }
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource _leaving = new();
+    private Me? _me;
+    private string? _phone;
+    private string? _phoneError;
+    private string? _error;
+    private string? _reference;
+    private string? _loadReference;
+    private bool _saving;
+    private bool _saved;
+
+    [CascadingParameter] private Task<AuthenticationState> State { get; set; } = default!;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task<AccountResolution> AccountAsync() => AccountClaims.Read((await State).User);
+
+    private async Task LoadAsync()
+    {
+        _loadReference = null;
+        _me = null;
+        try
+        {
+            _me = await Accounts.GetAsync(await AccountAsync(), _leaving.Token);
+            _phone = _me.Phone;
+        }
+        catch (Exception e) when (!_leaving.IsCancellationRequested)
+        {
+            _loadReference = Failures.Report(Logger, e, "loading a profile");
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _saving = true;
+        _saved = false;
+        _phoneError = _error = _reference = null;
+        try
+        {
+            _me = await Accounts.UpdatePhoneAsync(await AccountAsync(), _phone, _leaving.Token);
+            _phone = _me.Phone;
+            _saved = true;
+        }
+        catch (AppException e) when (e.Code == ErrorCodes.ValidationFailed)
+        {
+            _phoneError = e.Message;
+        }
+        catch (AppException e)
+        {
+            _error = e.Message;
+        }
+        catch (Exception e) when (!_leaving.IsCancellationRequested)
+        {
+            _reference = Failures.Report(Logger, e, "saving a phone number");
+            _error = Failures.Text;
+        }
+        _saving = false;
+    }
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

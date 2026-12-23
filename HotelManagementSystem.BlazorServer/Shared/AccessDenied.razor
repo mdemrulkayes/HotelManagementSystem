@@ -1,0 +1,47 @@
+@using System.Threading
+@using Business.Accounts
+@using Common.Contracts.Accounts
+@using HotelManagementSystem.BlazorServer.Auth
+@inject IAccountService Accounts
+
+<PageTitle>Access denied - Hotel Admin</PageTitle>
+<PageHeader Title="Access denied" />
+<Banner Tone="Tone.Danger" Text="@Message" />
+<div class="form-actions">
+    @if (_status == LinkStatus.Ok)
+    {
+        @* A full page load: the server decides again where this person may go. *@
+        <a class="btn btn-secondary" href="/" data-enhance-nav="false">Go home</a>
+    }
+    <SignOutForm />
+</div>
+
+@code {
+    public const string NoRoleText = "This account can't use the admin site. Ask an administrator for access.";
+
+    private LinkStatus _status;
+    private string _provider = "";
+
+    [CascadingParameter] private Task<AuthenticationState> State { get; set; } = default!;
+
+    private string Message => _status switch
+    {
+        LinkStatus.EmailUnverified => "We couldn't connect your earlier bookings. Your email address isn't verified with "
+            + $"{_provider}. Ask the hotel to verify it, then sign in again.",
+        LinkStatus.LinkedElsewhere => "We couldn't connect your earlier bookings. That account is linked to a different "
+            + "sign-in. Sign in the way you did before, or ask the hotel for help.",
+        _ => NoRoleText,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await State).User;
+        if (user.Identity?.IsAuthenticated != true) return;
+
+        var account = AccountClaims.Read(user);
+        _status = account.LinkStatus;
+        // Only an unlinked account is told the provider's name; for it this reads no database.
+        if (_status != LinkStatus.Ok)
+            _provider = (await Accounts.GetAsync(account, CancellationToken.None)).ProviderName;
+    }
+}

@@ -15,7 +15,6 @@
     protected override async Task OnInitializedAsync()
     {
         await LocalStorage.RemoveItemAsync("OrderDetails");
-        await LocalStorage.RemoveItemAsync("RoomId");
         await LocalStorage.RemoveItemAsync("InitialRoomBookingInfo");
     }
 }

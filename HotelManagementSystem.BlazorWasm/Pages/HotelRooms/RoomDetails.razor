@@ -2,7 +2,7 @@
 @attribute [Authorize(Roles = "User,Developer")]
 @inject IHotelRoomService Rooms
 @inject IStripePaymentService Payments
-@inject IAuthenticationService Authentication
+@inject GuestAccount Account
 @inject ILocalStorageService LocalStorage
 @inject NavigationManager Navigation
 @inject TimeProvider Clock
@@ -52,7 +52,6 @@ else
                 <ErrorState Message="@_checkoutError.Message" ReferenceId="@_checkoutError.ReferenceId" />
             }
             <EditForm Context="form" Model="_order" OnValidSubmit="CheckoutAsync" class="form">
-                <DataAnnotationsValidator />
                 <div class="field-pair">
                     <Field Label="Check-in" Id="check-in">
                         <InputDate TValue="DateTime" @attributes="context.Attributes" Value="_order.CheckInDate"
@@ -75,12 +74,11 @@ else
                     </div>
                 </dl>
 
-                <Field Label="Name" Id="guest-name" For="() => _order.Name">
-                    <TextInput @attributes="context.Attributes" @bind-Value="_order.Name" autocomplete="name" />
-                </Field>
-                <Field Label="Email" Id="guest-email" For="() => _order.Email">
-                    <TextInput @attributes="context.Attributes" @bind-Value="_order.Email" type="email" autocomplete="email" />
-                </Field>
+                <dl class="booked-for">
+                    <dt>Booked for</dt>
+                    <dd>@Account.DisplayName</dd>
+                    <dd>@Account.Me?.Email</dd>
+                </dl>
 
                 @if (_room.IsBooked)
                 {
@@ -120,16 +118,16 @@ else
         _loadError = null;
         _checkoutError = null;
 
-        var stay = await LocalStorage.GetItemAsync<HomeModelVm>("InitialRoomBookingInfo");
+        var stay = await LocalStorage.ReadAsync<HomeModelVm>("InitialRoomBookingInfo");
         if (stay is not { Nights: > 0 }) stay = HomeModelVm.Tonight(Clock);
         _order = new RoomOrderDTO
         {
             CheckInDate = stay.StartDate,
             CheckOutDate = stay.EndDate,
-            Name = Authentication.User?.Name ?? "",
-            Email = Authentication.User?.Email ?? "",
-            // Both are set by checkout, after validation has run.
-            UserId = Authentication.User?.Id ?? "",
+            // The API takes who books from the sign-in and ignores these, but the request type requires them.
+            Name = Account.DisplayName,
+            Email = Account.Me?.Email ?? "none",
+            // Set by checkout.
             StripeSessionId = "pending"
         };
 
@@ -155,10 +153,17 @@ else
 
     private async Task CheckoutAsync()
     {
-        if (_busy || _room is null || Nights < 1 || Authentication.User is not { } user) return;
+        if (_busy || _room is null || Nights < 1) return;
 
         _busy = true;
         _checkoutError = null;
+        // Signed out in another tab: no payment is started.
+        if (!await Account.EnsureSessionAsync())
+        {
+            _busy = false;
+            return;
+        }
+
         // The payment API takes whole dollars.
         var amount = Convert.ToInt64(Total);
         try
@@ -175,12 +180,10 @@ else
             _order.StripeSessionId = session.SessionId;
             _order.RoomId = _room.Id;
             _order.TotalCost = amount;
-            _order.UserId = user.Id;
             var saved = await Rooms.SaveRoomOrderDetails(_order);
             if (saved is null) return;
 
             await LocalStorage.SetItemAsync("OrderDetails", saved);
-            await LocalStorage.SetItemAsync("RoomId", _room.Id);
             Navigation.NavigateTo(session.Url, forceLoad: true);
         }
         catch (ApiException e)

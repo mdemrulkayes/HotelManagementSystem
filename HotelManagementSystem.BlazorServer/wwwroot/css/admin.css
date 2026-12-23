@@ -60,6 +60,7 @@
 }
 
 .nav-list a,
+.nav-signout,
 .nav-user {
     display: flex;
     align-items: center;
@@ -68,7 +69,16 @@
     padding-inline: var(--space-3);
 }
 
-.nav-list a {
+.nav-signout {
+    width: 100%;
+    background: transparent;
+    font: 600 var(--text-md)/var(--leading-md) var(--font-body);
+    cursor: pointer;
+    border-width: 0;
+}
+
+.nav-list a,
+.nav-signout {
     border-left: 3px solid transparent;
     color: var(--on-ink);
     font-weight: 600;
@@ -76,6 +86,7 @@
 }
 
 .nav-list a:hover,
+.nav-signout:hover,
 .nav-list a.active {
     background: rgb(255 255 255 / .1);
     color: #fff;
@@ -156,24 +167,6 @@
 .auth-main {
     width: min(26rem, 100% - 2rem);
     margin: var(--space-7) auto;
-}
-
-.auth-brand {
-    margin-bottom: var(--space-3);
-    font-size: var(--text-lg);
-    font-weight: 600;
-}
-
-.link-list {
-    margin: var(--space-4) 0 0;
-    padding: 0;
-    list-style: none;
-}
-
-.link-list a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--control-height);
 }
 
 /* Server messages can carry one item per line */
@@ -353,6 +346,43 @@ input[type="file"] {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+}
+
+/* Profile */
+.profile {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 36rem;
+}
+
+.profile-facts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.profile-facts div {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr);
+    gap: var(--space-3);
+}
+
+.profile-facts dt {
+    font-weight: 600;
+}
+
+.profile-facts dd {
+    overflow-wrap: anywhere;
+}
+
+.from-account {
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.auth-panel .form-actions {
+    align-items: center;
 }
 
 /* Lost circuit: Blazor sets the state classes on this element */

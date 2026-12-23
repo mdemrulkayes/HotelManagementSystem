@@ -5,31 +5,36 @@
 @* The return addresses of the provider (architecture 4.8). *@
 
 <div class="narrow">
-    @if (SignIn.Current is null)
+    @if (SignIn.Current is not { } provider)
     {
-        <ErrorState Message="@Unavailable" />
+        <h1>Sign in</h1>
+        <ErrorState Message="@SignInText.Unavailable" />
+        <p><a href="hotel/rooms">Browse rooms</a></p>
     }
     else
     {
         <RemoteAuthenticatorView Action="@Action">
-            <LoggingIn><p role="status">Opening sign-in...</p></LoggingIn>
-            <CompletingLoggingIn><p role="status">Signing in...</p></CompletingLoggingIn>
+            <LoggingIn><h1>Sign in</h1><p role="status">Opening sign-in...</p></LoggingIn>
+            <CompletingLoggingIn><h1>Sign in</h1><p role="status">Signing you in...</p></CompletingLoggingIn>
             <LogInFailed>
-                <ErrorState Message="@Unavailable" />
-                <p><a href="">Go to the home page</a></p>
+                <h1>Sign-in didn't finish</h1>
+                <p role="alert">Nothing was changed.</p>
+                <p class="page-actions">
+                    <a class="btn btn-primary" href="@SignInService.Href(provider.Key)">Try again</a>
+                    <a class="btn btn-secondary" href="">Go home</a>
+                </p>
             </LogInFailed>
-            <LogOut><p role="status">Signing out...</p></LogOut>
-            <CompletingLogOut><p role="status">Signing out...</p></CompletingLogOut>
+            <LogOut><h1>Sign out</h1><p role="status">Signing out...</p></LogOut>
+            <CompletingLogOut><h1>Sign out</h1><p role="status">Signing out...</p></CompletingLogOut>
             <LogOutFailed>
+                <h1>Sign out</h1>
                 <ErrorState Message="Sign-out didn't finish. Close this tab to end your session." />
             </LogOutFailed>
-            <LogOutSucceeded><p role="status">You're signed out.</p><p><a href="">Go to the home page</a></p></LogOutSucceeded>
+            <LogOutSucceeded><h1>You're signed out</h1><p><a href="">Go to the home page</a></p></LogOutSucceeded>
         </RemoteAuthenticatorView>
     }
 </div>
 
 @code {
-    private const string Unavailable = "We can't reach the sign-in service right now. Try again in a moment.";
-
     [Parameter] public string? Action { get; set; }
 }

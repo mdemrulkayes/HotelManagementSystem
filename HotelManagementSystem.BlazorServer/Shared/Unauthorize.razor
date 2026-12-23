@@ -1,5 +1,13 @@
 @page "/unauthorize"
+@layout AuthenticationLayout
 
-<PageTitle>Access denied - Hotel Admin</PageTitle>
-<PageHeader Title="Access denied" />
-<Banner Tone="Tone.Danger" Text="You are not authorized to access this page." />
+<AuthorizeView>
+    <Authorized>
+        <AccessDenied />
+    </Authorized>
+    <NotAuthorized>
+        <PageTitle>Access denied - Hotel Admin</PageTitle>
+        <PageHeader Title="Access denied" />
+        <p><a href="login">Sign in</a></p>
+    </NotAuthorized>
+</AuthorizeView>

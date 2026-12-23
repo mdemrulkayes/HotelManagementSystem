@@ -1,19 +1,11 @@
 @page "/"
+@attribute [Authorize(Roles = AdminAccess.Roles)]
 @inject NavigationManager NavigationManager
-@inject IAuthenticationService AuthenticationService
 
 <PageTitle>Hotel Admin</PageTitle>
 <LoadingState What="the admin site" />
 
 @code {
     // The room list is the landing page until the dashboard exists.
-    protected override async Task OnInitializedAsync()
-    {
-        if (!await AuthenticationService.IsUserAuthorized())
-        {
-            NavigationManager.NavigateTo("login", true);
-            return;
-        }
-        NavigationManager.NavigateTo("hotel-rooms", replace: true);
-    }
+    protected override void OnInitialized() => NavigationManager.NavigateTo("hotel-rooms", replace: true);
 }

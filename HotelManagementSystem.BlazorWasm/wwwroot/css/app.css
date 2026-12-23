@@ -267,6 +267,34 @@
     white-space: pre-line;
 }
 
+/* Facts about the account */
+.account-facts dt,
+.booked-for dt {
+    font-weight: 600;
+}
+
+.account-facts dd,
+.booked-for dd {
+    margin: 0 0 var(--space-3);
+}
+
+.booked-for dd {
+    margin: 0;
+}
+
+.account-facts dd span {
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.account-link {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--control-height);
+}
+
 /* Start-up screen */
 .boot {
     display: flex;

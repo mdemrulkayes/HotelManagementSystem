@@ -17,6 +17,9 @@ public sealed class SignInService(GuestSignInConfig setup, NavigationManager nav
 
     public IReadOnlyList<AuthProviderInfo> Providers => setup.Config?.Providers ?? [];
 
+    /// <summary>False when the API could not be reached at start.</summary>
+    public bool IsAvailable => setup.Config is not null;
+
     /// <summary>Null when the API could not be reached at start: browsing only.</summary>
     public AuthProviderInfo? Current => setup.Current;
 
