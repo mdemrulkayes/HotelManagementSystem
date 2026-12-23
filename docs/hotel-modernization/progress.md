@@ -22,10 +22,11 @@ Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check
 
 | Task | State | Files being edited |
 |---|---|---|
-| 2.0 ArchUnitNET and architecture test; 2.1 account contracts and logic | Built, code reviewed by the lead. Not committed: shares files with 2.3, so both are committed together | |
+| 2.0 ArchUnitNET and architecture test; 2.1 account contracts and logic | Done. Lead: code read, 263 of 263 unit tests with SQL Server | |
 | 2.2 Identity schema and upgrade step | Done. Lead: 153 of 153 unit tests on this task alone, incl. SQL Server; the integration test `SetupTests.M6_04` must be updated (2.7) | |
-| 2.3 Token checks, admin and guest sign-in | Running (platform engineer) | `Program.cs` of all three apps, their auth code and settings, `Directory.Packages.props` |
-| 2.4 Guest pages, 2.5 admin pages | Wait for 2.3 | |
+| 2.3 Token checks, admin and guest sign-in | Done. Lead: same test run. Engineer: live sign-in, sign-out and renewal on both sites with a throwaway Keycloak | |
+| 2.4 Guest pages | Running (guest engineer) | `BlazorWasm`, `Components`, `UnitTests/Guest` |
+| 2.5 Admin pages | Running (admin engineer) | `BlazorServer`, `UnitTests/Admin` |
 | 2.6 Realm, Google, provider guide | Running (devops engineer) | `infra`, `scripts`, `start.ps1`, compose, Dockerfiles, `.env.example`, `.github`, `README.md`, provider guide |
 | 2.7 Tests, security review, hands-on test | Last | |
 
@@ -35,7 +36,7 @@ Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check
 2. Slice 3: photos of an upgraded installation do not show until the catalogue migration, because the old database stores full addresses. Stated in the README.
 3. `scripts/Test-EndToEnd.ps1` is named in architecture section 10 but does not exist.
 4. Task 2.7: `SetupTests.M6_04` (integration) must expect the dropped `PasswordHash` and `RefreshToken` columns and one `identity` row in `UpgradeRuns`.
-5. After 2.1: delete the unused `ApplicationUser.RefreshToken` property and its `Ignore` line.
+5. (Done) The unused `ApplicationUser.RefreshToken` property is deleted.
 6. The `hms` database needs `start.ps1 -BackupConfirmed` again once slice 2 is deployed to it.
 7. Task 2.4: guest checkout is broken until `HotelRoomService.cs` and `Success_payment.razor` call `POST api/roomorder/{id}/verify` instead of the two removed "mark" endpoints.
 8. After 2.4 and 2.5: delete the old account DTOs (`AuthenticationDTO`, `ConfirmEmailDTO`, `ForgotPasswordDTO`, `PasswordResetDTO`, `UserDTO`, `UserRequestDTO`).
@@ -45,8 +46,8 @@ Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check
 
 ## Next
 
-1. Collect the 2.3 and 2.6 reports, verify, commit 2.0 to 2.3 together.
-2. Slice 2 (identity): verify and commit 2.0 to 2.3, then 2.4 to 2.7.
+1. Collect the 2.4, 2.5 and 2.6 reports, delete the old account DTOs, verify, commit; then 2.7.
+2. Open question to the user: move multiple hotels, reviews and the redesign to a second release, or keep the full scope.
 3. Slices 3 to 6 as in `architecture.md` section 12.
 
 ## User decisions

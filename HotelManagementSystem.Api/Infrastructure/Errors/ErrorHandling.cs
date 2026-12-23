@@ -3,7 +3,9 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Business.Accounts;
 using Business.Shared;
+using Common.Contracts.Accounts;
 using Common.Contracts.Shared;
 using HotelManagementSystem.Hosting;
 using Microsoft.AspNetCore.Diagnostics;
@@ -42,6 +44,11 @@ public static class Problems
             StatusCodes.Status500InternalServerError => ErrorCodes.ServerError,
             _ => null,
         };
+
+        // A signed-in person without an account is told so rather than "forbidden" (architecture 4.5).
+        if (status == StatusCodes.Status403Forbidden
+            && context.User.FindFirst(AccountClaims.Link)?.Value is { } link && link != nameof(LinkStatus.Ok))
+            code = ErrorCodes.AccountNotLinked;
 
         if (code is not null)
             problem.Extensions.TryAdd("code", code);
@@ -85,6 +92,10 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         var problem = new ProblemDetails { Status = status, Detail = message };
         if (appException is not null)
             problem.Extensions["code"] = appException.Code;
+        if (appException?.Errors is { } errors)
+            problem.Extensions["errors"] = errors;
+        if (appException?.BookingId is { } bookingId)
+            problem.Extensions["bookingId"] = bookingId;
         Problems.Enrich(problem, httpContext);
         // The clients written before the new contract read "errorMessage". Remove with them (slices 1 and 2).
         problem.Extensions["errorMessage"] = status >= StatusCodes.Status500InternalServerError

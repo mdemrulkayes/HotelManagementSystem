@@ -1,13 +1,14 @@
 using System.Net;
 using Bunit;
+using Common.Contracts.Accounts;
 using Common.Contracts.Bookings;
+using HotelManagementSystem.BlazorWasm.Core;
 using Common.Contracts.Rooms;
 using HotelManagementSystem.BlazorWasm.Service;
 using HotelManagementSystem.BlazorWasm.Shared;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Home = HotelManagementSystem.BlazorWasm.Pages.Home.Index;
-using Login = HotelManagementSystem.BlazorWasm.Pages.Authentication.Login;
 using RoomDetails = HotelManagementSystem.BlazorWasm.Pages.HotelRooms.RoomDetails;
 using RoomList = HotelManagementSystem.BlazorWasm.Pages.HotelRooms.Index;
 using Success = HotelManagementSystem.BlazorWasm.Pages.Stripe.Success_payment;
@@ -23,16 +24,16 @@ public class GuestPageTests : GuestContext
     };
 
     [Fact]
-    public void Layout_ShowsTheUser_AsSoonAsSignInSucceeds()
+    public async Task Layout_ShowsTheUser_AsSoonAsSignInSucceeds()
     {
         Api.On("POST /api/account/signin", HttpStatusCode.OK, new { id = "u1", name = "Ann Guest", token = "t" });
         var layout = Render<MainLayout>();
         Assert.Contains("Sign in", layout.Find("header").TextContent);
 
-        var login = Render<Login>();
-        login.Find("#email").Change("ann@example.test");
-        login.Find("#password").Change("Demo!Pass1");
-        login.Find("form").Submit();
+        await Services.GetRequiredService<IAuthenticationService>().SignIn(new AuthenticationDTO
+        {
+            UserName = "ann@example.test", Password = "Demo!Pass1",
+        });
 
         layout.WaitForAssertion(() =>
         {

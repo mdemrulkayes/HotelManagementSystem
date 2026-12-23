@@ -1,15 +1,18 @@
 @page "/logout"
-@inject IAuthenticationService Authentication
+@using HotelManagementSystem.BlazorWasm.Auth
+@inject SignInService SignInFlow
 @inject NavigationManager Navigation
 
-<PageTitle>Signing out - Hotel Reservations</PageTitle>
+<PageTitle>Sign out - Hotel Reservations</PageTitle>
 
 <h1>Signing out...</h1>
 
 @code {
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        await Authentication.Logout();
-        Navigation.NavigateTo("login", replace: true);
+        if (SignInFlow.Current is null)
+            Navigation.NavigateTo("", replace: true);
+        else
+            SignInFlow.SignOut();
     }
 }

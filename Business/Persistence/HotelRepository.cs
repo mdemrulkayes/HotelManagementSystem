@@ -77,23 +77,6 @@ namespace Business.Persistence
             return roomData?.ToDto();
         }
 
-        public async Task<bool> MarkAsBooked(int roomId)
-        {
-            var roomData = await _context.HotelRooms
-                .Include(x => x.HotelRoomImages).FirstOrDefaultAsync(x => x.Id == roomId);
-
-            if (roomData == null)
-            {
-                return false;
-            }
-
-            roomData.IsBooked = true;
-            var updateRoomDetails = _context.HotelRooms.Update(roomData);
-            await _context.SaveChangesAsync();
-
-            return true;
-        }
-
         public async Task<HotelRoomDTO?> IsSameNameRoomAlreadyExists(string name)
         {
             var roomDetails =

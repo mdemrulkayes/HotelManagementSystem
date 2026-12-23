@@ -8,7 +8,7 @@ public class RoomOrderDTO
 {
     public int Id { get; set; }
 
-    [Required]
+    /// <summary>Set by the server from the token; a value sent by a caller is ignored.</summary>
     public string UserId { get; set; } = "";
 
     [Required]

@@ -1,80 +1,25 @@
 @page "/registration"
 @page "/register"
-@inject IAuthenticationService Authentication
+@using HotelManagementSystem.BlazorWasm.Auth
+@inject SignInService SignInFlow
 
 <PageTitle>Register - Hotel Reservations</PageTitle>
 
 <div class="narrow">
     <PageHeader Title="Create an account" />
     <div class="panel">
-        @if (_error is not null)
+        @{ var providers = SignInFlow.Providers.Where(p => p.SupportsRegistration).ToList(); }
+        @if (providers.Count == 0)
         {
-            <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" />
+            <p>Accounts are created at your sign-in provider. <a href="login">Go to sign in</a></p>
         }
-        @if (_success is not null)
+        @foreach (var provider in providers)
         {
-            <Banner Tone="Tone.Success" Text="@_success" OnDismiss="() => _success = null">
-                <p><a href="login">Go to sign in</a></p>
-            </Banner>
+            <p>
+                <a class="btn btn-primary" href="@SignInService.Href(provider.Key, null, register: true)">
+                    @(providers.Count == 1 ? "Create account" : $"Create account with {provider.DisplayName}")
+                </a>
+            </p>
         }
-        <EditForm Context="form" Model="_model" OnValidSubmit="RegisterAsync" class="form">
-            <DataAnnotationsValidator />
-            <Field Label="Name" Id="name" For="() => _model.Name">
-                <TextInput @attributes="context.Attributes" @bind-Value="_model.Name" autocomplete="name" />
-            </Field>
-            <Field Label="Email" Id="email" For="() => _model.Email">
-                <TextInput @attributes="context.Attributes" @bind-Value="_model.Email" type="email" autocomplete="email" />
-            </Field>
-            <Field Label="Phone number" Id="phone" Optional="true">
-                <TextInput @attributes="context.Attributes" @bind-Value="_model.PhoneNo" type="tel" autocomplete="tel" />
-            </Field>
-            <Field Label="Password" Id="password" For="() => _model.Password">
-                <TextInput @attributes="context.Attributes" @bind-Value="_model.Password" type="password" autocomplete="new-password" />
-            </Field>
-            <Field Label="Confirm password" Id="confirm-password" For="() => _model.ConfirmPassword">
-                <TextInput @attributes="context.Attributes" @bind-Value="_model.ConfirmPassword" type="password" autocomplete="new-password" />
-            </Field>
-            <Button Type="submit" Label="Create account" Block="true" Busy="_busy" BusyLabel="Creating account..." />
-        </EditForm>
-        <ul class="link-list">
-            <li><a href="login">Already have an account? Sign in</a></li>
-        </ul>
     </div>
 </div>
-
-@code {
-    private UserRegistrationVm _model = new();
-    private ApiException? _error;
-    private string? _success;
-    private bool _busy;
-
-    private async Task RegisterAsync()
-    {
-        if (_busy) return;
-
-        _busy = true;
-        _error = null;
-        _success = null;
-        try
-        {
-            var result = await Authentication.SignUp(new UserRequestDTO
-            {
-                Name = _model.Name,
-                Email = _model.Email,
-                PhoneNo = _model.PhoneNo,
-                Password = _model.Password,
-                ConfirmPassword = _model.ConfirmPassword,
-                UserRole = _model.UserRole
-            });
-            // The API joins several messages with an HTML break; it is shown as text, one per line.
-            _success = result.SuccessMessage;
-            _model = new();
-        }
-        catch (ApiException e)
-        {
-            _error = e;
-        }
-
-        _busy = false;
-    }
-}

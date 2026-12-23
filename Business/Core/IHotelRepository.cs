@@ -11,7 +11,6 @@ namespace Business.Core
         public Task<int> DeleteHotelRoom(int roomId, string userId);
         public Task<IEnumerable<HotelRoomDTO>> GetAllHotelRooms();
         public Task<HotelRoomDTO?> GetHotelRoom(int roomId);
-        public Task<bool> MarkAsBooked(int roomId);
         public Task<HotelRoomDTO?> IsSameNameRoomAlreadyExists(string name);
     }
 }

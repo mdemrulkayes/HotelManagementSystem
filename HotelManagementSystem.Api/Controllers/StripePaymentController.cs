@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Business.Accounts;
 using Business.Shared;
+using Common.Contracts.Accounts;
 using Common.Contracts.Bookings;
 using Common.Contracts.Shared;
 using Microsoft.AspNetCore.Authorization;
@@ -15,7 +17,7 @@ namespace HotelManagementSystem.Api.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize]
+    [Authorize(Policy = AuthPolicies.Guest)]
     public class StripePaymentController : ControllerBase
     {
         private const string UnavailableText = "Payment is not available right now. Please try again later.";
@@ -62,6 +64,8 @@ namespace HotelManagementSystem.Api.Controllers
                     },
                 },
                 Mode = "payment",
+                // Verification accepts a session only for the account that opened it.
+                ClientReferenceId = AccountClaims.RequireActor(User).UserId,
                 SuccessUrl = domain + "/success-payment?session_id={CHECKOUT_SESSION_ID}",
                 CancelUrl = domain + "/failed-payment",
             };

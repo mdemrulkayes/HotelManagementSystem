@@ -1,56 +1,27 @@
 @page "/login"
-@inject IAuthenticationService Authentication
-@inject NavigationManager Navigation
+@using HotelManagementSystem.BlazorWasm.Auth
+@inject SignInService SignInFlow
 
 <PageTitle>Sign in - Hotel Reservations</PageTitle>
 
 <div class="narrow">
     <PageHeader Title="Sign in" />
     <div class="panel">
-        @if (_error is not null)
+        @if (SignInFlow.Providers.Count == 0)
         {
-            <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" />
+            <ErrorState Message="We can't reach the sign-in service right now. Try again in a moment." />
         }
-        <EditForm Context="form" Model="_model" OnValidSubmit="SignInAsync" class="form">
-            <DataAnnotationsValidator />
-            <Field Label="Email" Id="email" For="() => _model.UserName">
-                <TextInput @attributes="context.Attributes" @bind-Value="_model.UserName" type="email" autocomplete="username" />
-            </Field>
-            <Field Label="Password" Id="password" For="() => _model.Password">
-                <TextInput @attributes="context.Attributes" @bind-Value="_model.Password" type="password" autocomplete="current-password" />
-            </Field>
-            <Button Type="submit" Label="Sign in" Block="true" Busy="_busy" BusyLabel="Signing in..." />
-        </EditForm>
-        <ul class="link-list">
-            <li><a href="forgot-password">Forgot your password?</a></li>
-            <li><a href="registration">Create an account</a></li>
-        </ul>
+        @foreach (var provider in SignInFlow.Providers)
+        {
+            <p>
+                <a class="btn btn-primary" href="@SignInService.Href(provider.Key, Back)">
+                    @(SignInFlow.Providers.Count == 1 ? "Sign in" : $"Sign in with {provider.DisplayName}")
+                </a>
+            </p>
+        }
     </div>
 </div>
 
 @code {
-    private readonly AuthenticationDTO _model = new();
-    private ApiException? _error;
-    private bool _busy;
-
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? Back { get; set; }
-
-    private async Task SignInAsync()
-    {
-        if (_busy) return;
-
-        _busy = true;
-        _error = null;
-        try
-        {
-            await Authentication.SignIn(_model);
-            Navigation.NavigateTo(Helpers.ReturnUrl.Local(Back));
-        }
-        catch (ApiException e)
-        {
-            _error = e;
-        }
-
-        _busy = false;
-    }
 }

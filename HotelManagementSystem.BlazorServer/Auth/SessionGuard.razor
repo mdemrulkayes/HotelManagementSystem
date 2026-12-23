@@ -1,0 +1,24 @@
+@implements IDisposable
+@inject AuthenticationStateProvider State
+@inject NavigationManager Navigation
+
+@* Leaves the page when the circuit loses its identity (architecture 4.6). *@
+
+@code {
+    protected override void OnInitialized() => State.AuthenticationStateChanged += OnChanged;
+
+    private async void OnChanged(Task<AuthenticationState> task)
+    {
+        try
+        {
+            if ((await task).User.Identity?.IsAuthenticated != true)
+                await InvokeAsync(() => Navigation.NavigateTo("login?error=session-ended", forceLoad: true));
+        }
+        catch (Exception exception)
+        {
+            await DispatchExceptionAsync(exception);
+        }
+    }
+
+    public void Dispose() => State.AuthenticationStateChanged -= OnChanged;
+}

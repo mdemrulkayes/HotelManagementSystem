@@ -1,0 +1,27 @@
+@page "/sign-in/{Key}"
+@inject SignInService SignInFlow
+
+<PageTitle>Sign in - Hotel Reservations</PageTitle>
+
+<div class="narrow">
+    @if (_unknown)
+    {
+        <ErrorState Message="We can't reach the sign-in service right now. Try again in a moment." />
+        <p><a href="">Go to the home page</a></p>
+    }
+    else
+    {
+        <p role="status">Opening sign-in...</p>
+    }
+</div>
+
+@code {
+    private bool _unknown;
+
+    [Parameter] public string Key { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? Back { get; set; }
+    [SupplyParameterFromQuery(Name = "register")] public bool Register { get; set; }
+
+    protected override async Task OnInitializedAsync() =>
+        _unknown = !await SignInFlow.StartAsync(Key, Back, Register);
+}

@@ -1,4 +1,5 @@
 using Blazored.LocalStorage;
+using HotelManagementSystem.BlazorWasm.Auth;
 using HotelManagementSystem.BlazorWasm.Core;
 using HotelManagementSystem.BlazorWasm.Service;
 using Microsoft.AspNetCore.Components.Web;
@@ -19,9 +20,10 @@ public class Program
         var api = ApiSettings.FromConfiguration(builder.Configuration["Api:BaseAddress"]);
         builder.Services.AddSingleton(api);
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddScoped(_ => new HttpClient { BaseAddress = api.BaseAddress, Timeout = TimeSpan.FromSeconds(30) });
+        // Registers the HttpClient too: it adds the access token to calls to the API.
+        await builder.AddHmsGuestAuthenticationAsync(api);
         builder.Services.AddScoped<ApiClient>();
-        builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+        builder.Services.AddScoped<IAuthenticationService, ProviderAuthenticationService>();
         builder.Services.AddScoped<IHotelRoomService, HotelRoomService>();
         builder.Services.AddScoped<IStripePaymentService, StripePaymentService>();
         builder.Services.AddBlazoredLocalStorage();

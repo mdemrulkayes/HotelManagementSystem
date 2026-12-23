@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Business.Core;
 using Business.Persistence;
+using HotelManagementSystem.BlazorServer.Auth;
 using HotelManagementSystem.BlazorServer.Data;
 using HotelManagementSystem.BlazorServer.Hosting;
 using HotelManagementSystem.BlazorServer.Services;
@@ -47,11 +48,6 @@ public class Program
         services.AddExceptionHandler<AdminExceptionHandler>();
         services.AddProblemDetails();
 
-        services.AddOptions<ApiClientOptions>()
-            .BindConfiguration(ApiClientOptions.Section)
-            .Validate(o => ApiClientOptions.IsHttpAddress(o.BaseAddress),
-                "Setting 'Api:BaseAddress' is required and must be an http or https address.")
-            .ValidateOnStart();
         services.AddOptions<ImageOptions>()
             .BindConfiguration("")
             .PostConfigure<IConfiguration, IWebHostEnvironment>((options, configuration, environment) =>
@@ -61,7 +57,7 @@ public class Program
                     string.IsNullOrWhiteSpace(root) ? Path.Combine("wwwroot", "RoomImages") : root,
                     environment.ContentRootPath);
             })
-            .Validate(o => ApiClientOptions.IsHttpAddress(o.ImageUrl),
+            .Validate(o => ImageOptions.IsHttpAddress(o.ImageUrl),
                 "Setting 'ImageUrl' is required and must be an http or https address.")
             .ValidateOnStart();
 
@@ -70,18 +66,13 @@ public class Program
             services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
         services.AddRazorComponents().AddInteractiveServerComponents();
-        services.AddAuthenticationCore();
-        services.AddAuthorization();
+        services.AddHmsAdminAuthentication(builder.Configuration, builder.Environment);
 
         services.AddScoped<IHotelRepository, HotelRepository>();
         services.AddScoped<IHotelImagesRepository, HotelImagesRepository>();
         services.AddScoped<IFileUpload, FileUpload>();
         services.AddScoped<Notices>();
-        services.AddHttpClient<IAuthenticationService, AuthenticationService>((provider, client) =>
-        {
-            client.BaseAddress = provider.GetRequiredService<IOptions<ApiClientOptions>>().Value.ToUri();
-            client.Timeout = TimeSpan.FromSeconds(30);
-        });
+        services.AddScoped<IAuthenticationService, ProviderAuthenticationService>();
 
         var app = builder.Build();
 
@@ -99,14 +90,14 @@ public class Program
         app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
         UseRoomImages(app);
         app.UseRouting();
+        app.UseAuthentication();
         app.UseAuthorization();
         app.UseAntiforgery();
 
         app.MapStaticAssets();
         app.MapHmsHealthChecks();
-        // The pages check the sign-in themselves until slice 2, as before. Without AllowAnonymous the
-        // [Authorize] attribute on a page would need a server authentication scheme that does not exist yet.
-        app.MapRazorComponents<App>().AddInteractiveServerRenderMode().AllowAnonymous();
+        app.MapHmsAdminAuthentication();
+        app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
         return app;
     }

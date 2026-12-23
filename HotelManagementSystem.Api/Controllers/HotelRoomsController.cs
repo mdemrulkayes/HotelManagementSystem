@@ -57,25 +57,5 @@ namespace HotelManagementSystem.Api.Controllers
 
             return Ok(roomDetails);
         }
-
-        [HttpPost("mark_as_booked")]
-        public async Task<IActionResult> MarkAsRoomBooked([FromBody] HotelRoomDTO room)
-        {
-            var result = await _hotelRepository.MarkAsBooked(room.Id);
-            if (result == true)
-            {
-                return Ok(new SuccessModel()
-                {
-                    SuccessMessage = "Room booked successfully"
-                });
-            }
-            else
-            {
-                return BadRequest(new ErrorModel()
-                {
-                    ErrorMessage = "Room can not booked. Something wrong. please contact with administrator"
-                });
-            }
-        }
     }
 }

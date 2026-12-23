@@ -1,0 +1,35 @@
+@page "/authentication/{action}"
+@using Microsoft.AspNetCore.Components.WebAssembly.Authentication
+@inject SignInService SignIn
+
+@* The return addresses of the provider (architecture 4.8). *@
+
+<div class="narrow">
+    @if (SignIn.Current is null)
+    {
+        <ErrorState Message="@Unavailable" />
+    }
+    else
+    {
+        <RemoteAuthenticatorView Action="@Action">
+            <LoggingIn><p role="status">Opening sign-in...</p></LoggingIn>
+            <CompletingLoggingIn><p role="status">Signing in...</p></CompletingLoggingIn>
+            <LogInFailed>
+                <ErrorState Message="@Unavailable" />
+                <p><a href="">Go to the home page</a></p>
+            </LogInFailed>
+            <LogOut><p role="status">Signing out...</p></LogOut>
+            <CompletingLogOut><p role="status">Signing out...</p></CompletingLogOut>
+            <LogOutFailed>
+                <ErrorState Message="Sign-out didn't finish. Close this tab to end your session." />
+            </LogOutFailed>
+            <LogOutSucceeded><p role="status">You're signed out.</p><p><a href="">Go to the home page</a></p></LogOutSucceeded>
+        </RemoteAuthenticatorView>
+    }
+</div>
+
+@code {
+    private const string Unavailable = "We can't reach the sign-in service right now. Try again in a moment.";
+
+    [Parameter] public string? Action { get; set; }
+}

@@ -15,6 +15,5 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
     {
         builder.ToTable("Users");
         builder.Ignore(x => x.PasswordHash);
-        builder.Ignore(x => x.RefreshToken);
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Common.Contracts.Shared;
 
 namespace Business.Shared;
@@ -18,4 +19,10 @@ public class AppException : Exception
     }
 
     public string Code { get; }
+
+    /// <summary>camelCase field name to messages, only for <see cref="ErrorCodes.ValidationFailed"/>.</summary>
+    public IReadOnlyDictionary<string, string[]>? Errors { get; init; }
+
+    /// <summary>Only for <see cref="ErrorCodes.OwnHoldExists"/>.</summary>
+    public int? BookingId { get; init; }
 }

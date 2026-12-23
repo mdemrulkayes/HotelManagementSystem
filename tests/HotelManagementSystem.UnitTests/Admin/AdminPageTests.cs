@@ -141,20 +141,6 @@ public sealed class AdminPageTests : BunitContext
         Assert.True(page.Find("button[type=submit]").HasAttribute("disabled"));
     }
 
-    [Fact]
-    public void An_account_without_an_admin_role_is_told_why_it_stays_signed_out()
-    {
-        _authentication.SignInRole = "User";
-        var page = Render<Login>();
-
-        page.Find("input[type=email]").Change("guest@example.test");
-        page.Find("input[type=password]").Change("Password1!");
-        page.Find("form").Submit();
-
-        Assert.Contains(LoginBase.NotAdministratorText, page.Find(".banner").TextContent);
-        Assert.False(_authentication.IsLoggedIn);
-    }
-
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError, """{"errorMessage":"secret detail","referenceId":"abc123"}""",
         "Something went wrong on our side. Try again.")]

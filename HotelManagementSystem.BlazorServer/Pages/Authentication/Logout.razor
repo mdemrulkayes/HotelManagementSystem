@@ -1,15 +1,10 @@
 @page "/logout"
-@inject IAuthenticationService AuthenticationService
-@inject NavigationManager NavigationManager
-@attribute [Authorize(Roles = "Admin,Developer")]
+@using HotelManagementSystem.BlazorServer.Auth
 
 <PageTitle>Sign out - Hotel Admin</PageTitle>
-<p role="status">Signing out...</p>
+<PageHeader Title="Sign out" />
 
-@code {
-    protected override async Task OnInitializedAsync()
-    {
-        await AuthenticationService.Logout();
-        NavigationManager.NavigateTo("login");
-    }
-}
+<form method="post" action="@AdminSession.SignOutPath" class="form">
+    <AntiforgeryToken />
+    <Button Type="submit" Label="Sign out" />
+</form>

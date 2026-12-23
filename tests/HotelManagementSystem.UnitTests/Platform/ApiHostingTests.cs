@@ -88,7 +88,6 @@ public sealed class ApiHostingTests
 
     [Theory]
     [InlineData("ConnectionStrings:DBCS", "", "ConnectionStrings:DBCS")]
-    [InlineData("AppSettings:SecretKey", "too-short-value", "AppSettings:SecretKey")]
     [InlineData("Cors:GuestOrigins", "", "Cors:GuestOrigins")]
     [InlineData("Cors:GuestOrigins", "*", "Cors:GuestOrigins")]
     [InlineData("WasmUrl", "", "WasmUrl")]
