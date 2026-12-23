@@ -1,16 +1,15 @@
-﻿using System.Collections.Generic;
-using System.Threading.Tasks;
-using Business.DataModels;
-using DataAccess.Data;
+using Common.Contracts.Bookings;
+using Common.Contracts.Rooms;
+using Common.Contracts.Shared;
 
-namespace HotelManagementSystem.BlazorWasm.Core
+namespace HotelManagementSystem.BlazorWasm.Core;
+
+/// <summary>A null result means the session had ended and the user was sent to sign in.</summary>
+public interface IHotelRoomService
 {
-    public interface IHotelRoomService
-    {
-        public Task<IEnumerable<HotelRoomDTO>> GetHotelRooms();
-        public Task<HotelRoomDTO> GetHotelRoomDetails(int roomId);
-        public Task<SuccessModel> MarkAsBooked(int roomId);
-        public Task<RoomOrderDetails> SaveRoomOrderDetails(RoomOrderDetails details);
-        public Task<RoomOrderDetails> MarkPaymentSuccessful(RoomOrderDetails details);
-    }
+    Task<IReadOnlyList<HotelRoomDTO>> GetHotelRooms();
+    Task<HotelRoomDTO?> GetHotelRoomDetails(int roomId);
+    Task<SuccessModel?> MarkAsBooked(int roomId);
+    Task<RoomOrderDTO?> SaveRoomOrderDetails(RoomOrderDTO details);
+    Task<RoomOrderDTO?> MarkPaymentSuccessful(RoomOrderDTO details);
 }

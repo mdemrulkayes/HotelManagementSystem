@@ -4,8 +4,9 @@
       "commandName": "DockerCompose",
       "commandVersion": "1.0",
       "serviceActions": {
-        "hotelmanagementsystem.blazorserver": "StartDebugging",
-        "hotelmanagementsystem.api": "StartDebugging"
+        "hms-api": "StartDebugging",
+        "hms-admin": "StartDebugging",
+        "hms-guest": "StartWithoutDebugging"
       }
     }
   }

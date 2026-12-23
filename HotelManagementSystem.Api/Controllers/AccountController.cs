@@ -1,25 +1,27 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Threading.Tasks;
 using System.Web;
 using Business.Core;
-using Business.DataModels;
-using Business.Models;
 using Common;
+using Common.Contracts.Accounts;
+using Common.Contracts.Shared;
 using DataAccess.Data;
 using HotelManagementSystem.Api.Helpers;
+using HotelManagementSystem.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Serilog;
 
 namespace HotelManagementSystem.Api.Controllers
 {
@@ -34,14 +36,18 @@ namespace HotelManagementSystem.Api.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IUserRepository _userRepository;
         private readonly IConfiguration _configuration;
+        private readonly IEmailSender _emailSender;
+        private readonly ILogger<AccountController> _logger;
 
-        public AccountController(IOptions<AppSettings> options, IUserRepository userRepository, SignInManager<ApplicationUser> signInManager, RoleManager<IdentityRole> roleManager, UserManager<ApplicationUser> userManager, IConfiguration configuration)
+        public AccountController(IOptions<AppSettings> options, IUserRepository userRepository, SignInManager<ApplicationUser> signInManager, RoleManager<IdentityRole> roleManager, UserManager<ApplicationUser> userManager, IConfiguration configuration, IEmailSender emailSender, ILogger<AccountController> logger)
         {
             _userRepository = userRepository;
             _signInManager = signInManager;
             _roleManager = roleManager;
             _userManager = userManager;
             _configuration = configuration;
+            _emailSender = emailSender;
+            _logger = logger;
             _appSettings = options.Value;
         }
 
@@ -63,7 +69,7 @@ namespace HotelManagementSystem.Api.Controllers
                     );
                 }
 
-                if (!await _userManager.IsEmailConfirmedAsync(await _userManager.FindByIdAsync(user.Id)))
+                if (!await _userManager.IsEmailConfirmedAsync(await _userManager.FindByIdAsync(user.Id) ?? throw MissingUser()))
                 {
                     return BadRequest(
                         new ErrorModel()
@@ -110,24 +116,24 @@ namespace HotelManagementSystem.Api.Controllers
             var result = await _userRepository.CreateUser(model);
             if (result.Succeeded)
             {
-                var applicationUser = await _userManager.FindByEmailAsync(model.Email);
-                var addUserToRole = await _userManager.AddToRoleAsync(applicationUser, model.UserRole);
+                var applicationUser = await _userManager.FindByEmailAsync(model.Email) ?? throw MissingUser();
+                var addUserToRole = await _userManager.AddToRoleAsync(applicationUser, model.UserRole ?? "User");
 
                 //Send confirmation email here
                 string code =HttpUtility.UrlEncode(await _userManager.GenerateEmailConfirmationTokenAsync(applicationUser));
                 var callBackUrl = $"{_configuration["WasmUrl"]}/confirm-email?userId={applicationUser.Id}&code={code}";
 
                 var mailBody =
-                    $"Hello {applicationUser.Name} <br /> To Confirm your account please click on the below link <a href='{callBackUrl}'>{callBackUrl}</a>";
+                    $"Hello {HtmlEncoder.Default.Encode(applicationUser.Name ?? "")} <br /> To Confirm your account please click on the below link <a href='{callBackUrl}'>{callBackUrl}</a>";
 
                 try
                 {
-                    var emailSendResult = await EmailSender.SendEmailAsync(applicationUser.Email, "Confirm Account", mailBody);
+                    await _emailSender.SendAsync(new EmailMessage(model.Email, "Confirm Account", mailBody), HttpContext.RequestAborted);
                 }
                 catch (Exception e)
                 {
                     //Log error into the DB
-                    Log.Error(e, "Error on Reset password send email");
+                    _logger.LogError(e, "Sending the account confirmation email failed");
                 }
 
                 if (addUserToRole.Succeeded)
@@ -172,10 +178,10 @@ namespace HotelManagementSystem.Api.Controllers
                 };
 
                 await _userManager.CreateAsync(applicationUser);
-                var newlyCreatedUser =await _userManager.FindByEmailAsync(model.Email);
+                var newlyCreatedUser = await _userManager.FindByEmailAsync(model.Email) ?? throw MissingUser();
                 var addUserToRole = await _userManager.AddToRoleAsync(newlyCreatedUser, "User");
 
-                var user = await _userRepository.GetUserByNameAsync(model.Email);
+                var user = await _userRepository.GetUserByNameAsync(model.Email) ?? throw MissingUser();
                 var userWithToken = await GenerateJwtToken(user);
                 userWithToken.RefreshToken = GenerateRefreshToken();
 
@@ -184,13 +190,14 @@ namespace HotelManagementSystem.Api.Controllers
                 return Ok(userWithToken);
             }
 
-            if (userInfo.UserType == UserType.FbUser)
+            // A deleted account is refused like a password account.
+            if (userInfo.UserType == UserType.FbUser
+                && await _userRepository.GetUserByNameAsync(model.Email) is { } existing)
             {
-                var user = await _userRepository.GetUserByNameAsync(model.Email);
-                var userWithToken = await GenerateJwtToken(user);
+                var userWithToken = await GenerateJwtToken(existing);
                 userWithToken.RefreshToken = GenerateRefreshToken();
 
-                var updateRefreshTokenResult = await _userRepository.UpdateUser(user.Id, userWithToken);
+                var updateRefreshTokenResult = await _userRepository.UpdateUser(existing.Id, userWithToken);
 
                 return Ok(userWithToken);
             }
@@ -249,7 +256,8 @@ namespace HotelManagementSystem.Api.Controllers
             try
             {
                 var principal = GetPrincipalFromExpiredToken(tokenModel.ExpiredToken);
-                var user = await _userRepository.GetUserAsync(principal.FindFirst("Id").Value);
+                var userId = principal.FindFirst("Id")?.Value;
+                var user = userId == null ? null : await _userRepository.GetUserAsync(userId);
                 if (user == null)
                 {
                     return BadRequest(
@@ -294,23 +302,15 @@ namespace HotelManagementSystem.Api.Controllers
                     Data = user
                 });
             }
-            catch (SecurityTokenException e)
+            // What reading a forged or garbled token throws. Anything else goes to the exception handler.
+            catch (Exception e) when (e is SecurityTokenException or ArgumentException)
             {
+                _logger.LogInformation("A refresh was refused: {Reason}", e.GetType().Name);
                 return BadRequest(
                     new ErrorModel()
                     {
                         StatusCode = StatusCodes.Status400BadRequest,
                         ErrorMessage = "Invalid auth token"
-                    }
-                );
-            }
-            catch (Exception e)
-            {
-                return BadRequest(
-                    new ErrorModel()
-                    {
-                        StatusCode = StatusCodes.Status400BadRequest,
-                        ErrorMessage = e.Message
                     }
                 );
             }
@@ -338,16 +338,16 @@ namespace HotelManagementSystem.Api.Controllers
 
                 //Send email code will be here
                 var mailBody =
-                    $"Hello {applicationUser.Name}. <br /> To reset your pass word please click the below link. <a href='{callBack}'>{callBack}</a>";
+                    $"Hello {HtmlEncoder.Default.Encode(applicationUser.Name ?? "")}. <br /> To reset your pass word please click the below link. <a href='{callBack}'>{callBack}</a>";
 
                 try
                 {
-                    var result = await EmailSender.SendEmailAsync(applicationUser.Email, "Reset password", mailBody);
+                    await _emailSender.SendAsync(new EmailMessage(passwordDto.Email, "Reset password", mailBody), HttpContext.RequestAborted);
                 }
                 catch (Exception e)
                 {
                     //Log error into the DB
-                    Log.Error(e,"Error on Reset password send email");
+                    _logger.LogError(e, "Sending the password reset email failed");
                 }
                 
                 return Ok(new SuccessModel()
@@ -405,7 +405,8 @@ namespace HotelManagementSystem.Api.Controllers
         [HttpPost]
         public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordModel model)
         {
-            var userDetails = await _userRepository.GetUserAsync(User.FindFirst("Id").Value);
+            var userId = User.FindFirst("Id")?.Value;
+            var userDetails = userId == null ? null : await _userRepository.GetUserAsync(userId);
             if (userDetails == null)
             {
                 return BadRequest(
@@ -448,7 +449,8 @@ namespace HotelManagementSystem.Api.Controllers
 
         private async Task<UserDTO> GenerateJwtToken(UserDTO user)
         {
-            var roles = await _userManager.GetRolesAsync(await _userManager.FindByEmailAsync(user.Email));
+            var roles = await _userManager.GetRolesAsync(
+                await _userManager.FindByEmailAsync(user.Email) ?? throw MissingUser());
             var claims = new List<Claim>();
             claims.Add(new Claim(ClaimTypes.Email, user.Email));
             claims.Add(new Claim(ClaimTypes.Name, user.Name));
@@ -475,6 +477,8 @@ namespace HotelManagementSystem.Api.Controllers
 
             return user;
         }
+
+        private static InvalidOperationException MissingUser() => new("The user record was not found.");
 
         private string GenerateRefreshToken()
         {

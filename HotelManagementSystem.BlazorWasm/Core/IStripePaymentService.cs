@@ -1,10 +1,9 @@
-﻿using System.Threading.Tasks;
-using Business.DataModels;
+using Common.Contracts.Bookings;
 
-namespace HotelManagementSystem.BlazorWasm.Core
+namespace HotelManagementSystem.BlazorWasm.Core;
+
+public interface IStripePaymentService
 {
-    public interface IStripePaymentService
-    {
-        public Task<SuccessModel> Checkout(StripePaymentDTO model);
-    }
+    /// <summary>Null means the session had ended and the user was sent to sign in.</summary>
+    Task<StripeSessionDTO?> Checkout(StripePaymentDTO model);
 }

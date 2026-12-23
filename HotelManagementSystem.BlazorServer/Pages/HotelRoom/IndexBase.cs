@@ -1,85 +1,121 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using Business.Core;
-using Business.DataModels;
+using Common.Contracts.Rooms;
+using HotelManagementSystem.BlazorServer.Hosting;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
-namespace HotelManagementSystem.BlazorServer.Pages.HotelRoom
+namespace HotelManagementSystem.BlazorServer.Pages.HotelRoom;
+
+/// <summary>Owns its repository, and so its database context: a circuit-wide one would show stale rooms.</summary>
+public class IndexBase : OwningComponentBase
 {
-    public class IndexBase : ComponentBase
+    private IHotelRepository _repository = default!;
+    private bool _focusHeading;
+
+    [Inject]
+    private IAuthenticationService AuthService { get; set; } = default!;
+    [Inject]
+    private NavigationManager NavigationManager { get; set; } = default!;
+    [Inject]
+    private Notices Notices { get; set; } = default!;
+    [Inject]
+    private IJSRuntime Js { get; set; } = default!;
+    [Inject]
+    private ILogger<IndexBase> Logger { get; set; } = default!;
+
+    protected IReadOnlyList<HotelRoomDTO>? Rooms { get; private set; }
+    protected string Search { get; set; } = "";
+    protected string? SuccessMessage { get; set; }
+    protected string? ReferenceId { get; private set; }
+    protected HotelRoomDTO? RoomToDelete { get; private set; }
+    protected bool IsDeleting { get; private set; }
+    protected string? DeleteError { get; private set; }
+
+    protected IReadOnlyList<HotelRoomDTO> Filtered => (Rooms ?? [])
+        .Where(room => room.Name.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase)
+            || room.Details.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected static string Money(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture) + " USD";
+
+    protected override async Task OnInitializedAsync()
     {
-        internal IEnumerable<HotelRoomDTO> HotelRooms { get; set; } = new List<HotelRoomDTO>();
-        internal bool IsLoadComplete { get; set; } = false;
-        internal int? DeleteRoomId { get; set; } = null;
-        internal string SuccessMessage { get; set; }
-        internal string ErrorMessage { get; set; }
-        protected bool ShowConfirmation { get; set; } = false;
-
-        [Inject]
-        internal IHotelRepository HotelRepository { get; set; }
-        [Inject]
-        internal IHotelImagesRepository HotelImagesRepository { get; set; }
-        [Inject]
-        internal IJSRuntime JsRuntime { get; set; }
-        [Inject]
-        internal IAuthenticationService AuthService { get; set; }
-        [Inject]
-        internal NavigationManager NavigationManager { get; set; }
-
-        protected override async Task OnInitializedAsync()
+        if (!await AuthService.IsUserAuthorized())
         {
-            if (!await AuthService.IsUserAuthorized())
-            {
-                NavigationManager.NavigateTo("login",true);
-                return;
-            }
-            ErrorMessage = "";
-            SuccessMessage = "";
-            IsLoadComplete = false;
-            HotelRooms = await HotelRepository.GetAllHotelRooms();
-
-            IsLoadComplete = true;
+            NavigationManager.NavigateTo("login", true);
+            return;
         }
+        SuccessMessage = Notices.Take();
+        _repository = ScopedServices.GetRequiredService<IHotelRepository>();
+        await LoadAsync();
+    }
 
-        protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected async Task LoadAsync()
+    {
+        ReferenceId = null;
+        Rooms = null;
+        try
         {
-            await JsRuntime.InvokeAsync<object>("DataTable");
+            Rooms = (await _repository.GetAllHotelRooms()).OrderBy(room => room.Name).ToList();
         }
-
-        public void HandleDelete(int roomId)
+        catch (Exception e)
         {
-            DeleteRoomId = roomId;
-            ShowConfirmation = true;
+            ReferenceId = Failures.Report(Logger, e, "loading the rooms");
         }
+    }
 
-        public async Task ConfirmDelete_Click(bool isConfirmed)
+    protected void AskDelete(HotelRoomDTO room)
+    {
+        SuccessMessage = null;
+        DeleteError = null;
+        RoomToDelete = room;
+    }
+
+    protected void CancelDelete() => RoomToDelete = null;
+
+    protected async Task ConfirmDeleteAsync()
+    {
+        if (IsDeleting || RoomToDelete is null) return;
+        IsDeleting = true;
+        DeleteError = null;
+        try
         {
-            ErrorMessage = "";
-            SuccessMessage = "";
-            if (isConfirmed && DeleteRoomId != null)
-            {
-                try
-                {
-                    var result = await HotelRepository.DeleteHotelRoom(DeleteRoomId.Value,AuthService.User.Id);
-                    SuccessMessage = "Hotel Room Deleted successfully";
-                    ShowConfirmation = false;
-                    await JsRuntime.InvokeVoidAsync("ShowToaster", "success", "Success", SuccessMessage);
-                    //NavigationManager.NavigateTo("/", true);
-                }
-                catch (Exception e)
-                {
-                    ErrorMessage = e.Message;
-                    await JsRuntime.InvokeVoidAsync("ShowToaster", "error", "Error Occured", ErrorMessage);
-                }
-                HotelRooms = await HotelRepository.GetAllHotelRooms();
-                await JsRuntime.InvokeAsync<object>("DestroyDataTable");
-                await JsRuntime.InvokeAsync<object>("DataTable");
-            }
+            await _repository.DeleteHotelRoom(RoomToDelete.Id, AuthService.User!.Id);
+            RoomToDelete = null;
+            SuccessMessage = "Hotel Room Deleted successfully";
+            await LoadAsync();
+            _focusHeading = true;
+        }
+        catch (Exception e)
+        {
+            DeleteError = $"{Failures.Text} Reference: {Failures.Report(Logger, e, "deleting a room")}";
+        }
+        IsDeleting = false;
+    }
 
-            ShowConfirmation = false;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusHeading) return;
+        _focusHeading = false;
+
+        // The button that opened the dialog is gone with its row.
+        try
+        {
+            await using var module = await Js.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/HotelManagementSystem.Components/js/hms.js");
+            await module.InvokeVoidAsync("focusById", "page-title");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is already gone.
         }
     }
 }

@@ -1,0 +1,35 @@
+@implements IDisposable
+@implements IAsyncDisposable
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+
+<a class="skip-link" href="@Href" @onclick="FocusAsync" @onclick:preventDefault>@Text</a>
+
+@code {
+    private Interop? _interop;
+
+    /// <summary>Id of the main content element. It needs tabindex="-1".</summary>
+    [Parameter] public string TargetId { get; set; } = "main";
+    [Parameter] public string Text { get; set; } = "Skip to content";
+
+    // A bare "#main" would resolve against <base href> and lead home.
+    private string Href => $"{Navigation.Uri.Split('#')[0]}#{TargetId}";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => InvokeAsync(StateHasChanged);
+
+    private async Task FocusAsync()
+    {
+        _interop ??= new Interop(Js);
+        await _interop.InvokeAsync("focusById", TargetId);
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        if (_interop is not null) await _interop.DisposeAsync();
+    }
+}

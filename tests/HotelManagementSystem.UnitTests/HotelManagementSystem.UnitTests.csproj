@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- The two web apps both ship wwwroot/plugin; the test host serves no files. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="bunit" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Business\Business.csproj" />
+    <ProjectReference Include="..\..\Common\Common.csproj" />
+    <ProjectReference Include="..\..\DataAccess\DataAccess.csproj" />
+    <ProjectReference Include="..\..\HotelManagementSystem.Api\HotelManagementSystem.Api.csproj" />
+    <ProjectReference Include="..\..\HotelManagementSystem.BlazorServer\HotelManagementSystem.BlazorServer.csproj" />
+    <ProjectReference Include="..\..\HotelManagementSystem.BlazorWasm\HotelManagementSystem.BlazorWasm.csproj" />
+    <ProjectReference Include="..\..\HotelManagementSystem.Components\HotelManagementSystem.Components.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

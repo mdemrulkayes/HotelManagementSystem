@@ -1,36 +1,37 @@
-﻿using System;
 using System.Threading.Tasks;
-using Business.DataModels;
+using Common.Contracts.Accounts;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components;
 
-namespace HotelManagementSystem.BlazorServer.Pages.Authentication
+namespace HotelManagementSystem.BlazorServer.Pages.Authentication;
+
+public class ForgotPasswordBase : ComponentBase
 {
-    public class ForgotPasswordBase: ComponentBase
+    [Inject]
+    public IAuthenticationService AuthenticationService { get; set; } = default!;
+
+    protected ForgotPasswordDTO Model { get; private set; } = new();
+    protected bool IsProcessStart { get; private set; }
+    protected string? ErrorMessage { get; private set; }
+    protected string? ReferenceId { get; private set; }
+    protected string? SuccessMessage { get; private set; }
+
+    protected async Task HandleForgotPasswordAsync()
     {
-        [Inject]
-        public IAuthenticationService AuthenticationService { get; set; }
-        public ForgotPasswordDTO ForgotPassword { get; set; } = new ForgotPasswordDTO();
-        
-        public bool IsProcessStart { get; set; }
-        public string ErrorMessage { get; set; }
-        public string SuccessMessage { get; set; }
-        public async Task HandelForgotPassword()
+        if (IsProcessStart) return;
+        IsProcessStart = true;
+        ErrorMessage = ReferenceId = SuccessMessage = null;
+        try
         {
-            IsProcessStart = true;
-            ErrorMessage = "";
-            SuccessMessage = "";
-            try
-            {
-                var result = await AuthenticationService.ForgotPassword(ForgotPassword);
-                SuccessMessage = result.SuccessMessage;
-            }
-            catch (Exception e)
-            {
-                ErrorMessage = e.Message;
-            }
-            ForgotPassword = new ForgotPasswordDTO();
-            IsProcessStart = false;
+            var result = await AuthenticationService.ForgotPassword(Model);
+            SuccessMessage = result.SuccessMessage;
+            Model = new ForgotPasswordDTO();
         }
+        catch (AccountException e)
+        {
+            ErrorMessage = e.Message;
+            ReferenceId = e.ReferenceId;
+        }
+        IsProcessStart = false;
     }
 }

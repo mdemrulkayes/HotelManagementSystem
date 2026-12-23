@@ -1,0 +1,15 @@
+<div class="empty-state">
+    <h2>@Title</h2>
+    @if (!string.IsNullOrEmpty(Text))
+    {
+        <p>@Text</p>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Text { get; set; }
+    /// <summary>The one action.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,16 +1,48 @@
-﻿@inherits LayoutComponentBase
-@inject IJSRuntime JsRuntime;
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IAuthenticationService Authentication
+@inject NavigationManager Navigation
+@inject ApiSettings Api
 
-<NavMenu />
-<div class="container-fluid">
+<SkipLink />
+<SiteHeader Brand="Hotel Reservations">
+    <li><NavLink href="hotel/rooms">Rooms</NavLink></li>
+    @if (Authentication.User is { } user)
+    {
+        <li>
+            <Disclosure CssClass="account">
+                <Summary><Icon Name="IconName.User" /><span class="account-name">@user.Name</span></Summary>
+                <ChildContent>
+                    <ul class="account-list">
+                        <li><a class="menu-link" href="logout">Sign out</a></li>
+                    </ul>
+                </ChildContent>
+            </Disclosure>
+        </li>
+    }
+    else
+    {
+        <li><NavLink href="login">Sign in</NavLink></li>
+        <li><NavLink href="registration">Register</NavLink></li>
+    }
+</SiteHeader>
+
+<main id="main" class="site-main" tabindex="-1">
+    @if (Api.BaseAddress is null)
+    {
+        <ErrorState Message="The site can't reach the hotel service right now. Try again later." />
+    }
     @Body
-</div>
+</main>
+
+<footer class="site-footer">
+    <p>Prices in USD. Dates are local to each hotel.</p>
+</footer>
 
 @code {
-    protected override async Task OnInitializedAsync()
-    {
-        base.OnInitialized();
+    protected override void OnInitialized() => Authentication.Changed += OnAuthenticationChanged;
 
-        await JsRuntime.InvokeVoidAsync("fbAsyncInit");
-    }
+    private void OnAuthenticationChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Authentication.Changed -= OnAuthenticationChanged;
 }

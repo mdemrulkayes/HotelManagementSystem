@@ -1,40 +1,28 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net;
-using System.Threading.Tasks;
-using Blazored.LocalStorage;
-using Business.DataModels;
+using System.Reflection;
 using HotelManagementSystem.BlazorWasm.Core;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 
-namespace HotelManagementSystem.BlazorWasm.Helpers
+namespace HotelManagementSystem.BlazorWasm.Helpers;
+
+/// <summary>Sends a visitor to sign-in before a page marked <c>[Authorize]</c>.</summary>
+public class AppRouteView : RouteView
 {
-    public class AppRouteView : RouteView
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    [Inject]
+    public IAuthenticationService AuthenticationService { get; set; } = default!;
+
+    protected override void Render(RenderTreeBuilder builder)
     {
-        [Inject]
-        public NavigationManager NavigationManager { get; set; }
-        [Inject]
-        public IAuthenticationService AuthenticationService { get; set; }
-
-        protected override void Render(RenderTreeBuilder builder)
+        if (RouteData.PageType.GetCustomAttribute<AuthorizeAttribute>() is not null && AuthenticationService.User is null)
         {
-            var authorize = Attribute.GetCustomAttribute(RouteData.PageType, typeof(AuthorizeAttribute)) != null;
-            var isLoggedIn = AuthenticationService.IsLoggedIn;
-            var userDetails = AuthenticationService.User;
-
-
-            if (authorize && isLoggedIn == false && userDetails == null)
-            {
-                var returnUrl = WebUtility.UrlEncode(new Uri(NavigationManager.Uri).PathAndQuery);
-                NavigationManager.NavigateTo($"login?returnUrl={returnUrl}");
-            }
-            else
-            {
-                base.Render(builder);
-            }
+            NavigationManager.NavigateTo(ReturnUrl.SignIn(NavigationManager));
+            return;
         }
+
+        base.Render(builder);
     }
 }

@@ -1,18 +1,132 @@
-version: '3.4'
+# The apps of the Hotel Management System. SQL Server, Keycloak and Mailpit are NOT declared here: they are the
+# shared services of the Infrastructure repository, reached over its network. Start everything with ./start.ps1.
+name: hms
+
+x-database: &database
+  ConnectionStrings__DBCS: "Server=sql-server,1433;Database=${HMS_DB_NAME:-HotelManagementSystem};User Id=${MSSQL_USER:-sa};Password='${MSSQL_SA_PASSWORD:?run start.ps1, or set it in .env}';TrustServerCertificate=True"
 
 services:
-  hotelmanagementsystem.api:
-    image: hotelmanagementsystemapi
+  hms-api:
+    image: hms-api
     build:
       context: .
       dockerfile: HotelManagementSystem.Api/Dockerfile
-  hotelmanagementsystem.blazorserver:
-    image: hotel-blazor-server
+    env_file:
+      - path: config/auth.env
+        required: false
+    environment:
+      <<: *database
+      ASPNETCORE_ENVIRONMENT: ${HMS_ENVIRONMENT:-Development}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      AppSettings__SecretKey: ${HMS_SECRET_KEY:?run start.ps1, or set it in .env}
+      AppSettings__ValidIssuer: http://localhost:5101
+      AppSettings__ValidAudience: http://localhost:5103
+      WasmUrl: http://localhost:5103
+      Cors__GuestOrigins: http://localhost:5103
+      Email__Host: ${EMAIL_HOST:-mailpit}
+      Email__Port: ${EMAIL_PORT:-1025}
+      Email__Security: ${EMAIL_SECURITY:-None}
+      Email__Username: ${EMAIL_USERNAME:-}
+      Email__Password: ${EMAIL_PASSWORD:-}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@hms.localhost}
+      Email__FromName: ${EMAIL_FROM_NAME:-Hotel Management System}
+      Stripe__ApiKey: ${STRIPE_API_KEY:-}
+      Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
+      Payments__Provider: ${PAYMENTS_PROVIDER:-Fake}
+      Images__Root: /data/images
+      Images__PublicBaseUrl: http://localhost:5101
+    ports:
+      - "127.0.0.1:5101:8080"
+    volumes:
+      - images:/data/images:ro
+    healthcheck: &app-healthcheck
+      test: ["CMD", "dotnet", "HotelManagementSystem.Api.dll", "--healthcheck"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+
+  hms-admin:
+    image: hms-admin
     build:
-        context: .
-        dockerfile: HotelManagementSystem.BlazorServer/Dockerfile
-  hotelmanagementsystem.blazorwasm:
-    image: hotel-blazor-wasm
+      context: .
+      dockerfile: HotelManagementSystem.BlazorServer/Dockerfile
+    env_file:
+      - path: config/auth.env
+        required: false
+      - path: config/admin.env
+        required: false
+    environment:
+      <<: *database
+      ASPNETCORE_ENVIRONMENT: ${HMS_ENVIRONMENT:-Development}
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Api__BaseAddress: http://hms-api:8080/api/
+      # Until slice 3 the admin site stores and serves the room images itself.
+      ImageUrl: http://localhost:5102
+      Images__Root: /data/images
+      DataProtection__KeysPath: /data/keys
+      Authentication__Providers__keycloak__AdminClientSecret: ${HMS_ADMIN_CLIENT_SECRET:-}
+      Images__PublicBaseUrl: http://localhost:5101
+    ports:
+      - "127.0.0.1:5102:8080"
+    volumes:
+      - images:/data/images
+      - keys:/data/keys
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD", "dotnet", "HotelManagementSystem.BlazorServer.dll", "--healthcheck"]
+    restart: unless-stopped
+
+  hms-guest:
+    image: hms-guest
     build:
-        context: .
-        dockerfile: HotelManagementSystem.BlazorWasm/Dockerfile
+      context: .
+      dockerfile: HotelManagementSystem.BlazorWasm/Dockerfile
+    environment:
+      GUEST_API_BASE_URL: http://localhost:5101/api/
+      GUEST_CSP_ORIGINS: ${GUEST_CSP_ORIGINS:-http://localhost:8180}
+      # Room images come from the admin site until slice 3.
+      GUEST_CSP_IMG_ORIGINS: http://localhost:5102
+    ports:
+      - "127.0.0.1:5103:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  # Runs once and exits. It is the only thing that changes the database schema.
+  hms-db-setup:
+    image: hms-api
+    pull_policy: never
+    profiles: ["setup"]
+    command: ["--setup"]
+    environment:
+      <<: *database
+      Upgrade__BackupConfirmed: ${HMS_BACKUP_CONFIRMED:-false}
+      Upgrade__DefaultHotelName: ${HMS_DEFAULT_HOTEL_NAME:-}
+      Upgrade__DefaultHotelTimeZone: ${HMS_DEFAULT_HOTEL_TIME_ZONE:-}
+      Seed__Demo: ${HMS_SEED_DEMO:-true}
+      Images__Root: /data/images
+    volumes:
+      - images:/data/images
+      - reports:/data/reports
+    healthcheck:
+      disable: true
+    restart: "no"
+
+volumes:
+  images:
+    name: hms-images
+  keys:
+    name: hms-keys
+  reports:
+    name: hms-reports
+
+networks:
+  default:
+    name: infrastructure_default
+    external: true

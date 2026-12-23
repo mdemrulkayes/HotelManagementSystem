@@ -1,0 +1,64 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+<dialog @ref="_dialog" class="dialog" aria-labelledby="@_titleId" @oncancel="CancelAsync" @oncancel:preventDefault
+        @onclose="OnClosedAsync">
+    @if (Open)
+    {
+        <h2 class="dialog-title" id="@_titleId">@Title</h2>
+        <div class="dialog-body">@ChildContent</div>
+        @if (!string.IsNullOrEmpty(Error))
+        {
+            <Banner Tone="Tone.Danger" Text="@Error" />
+        }
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-secondary" autofocus disabled="@Busy" @onclick="CancelAsync">@CancelLabel</button>
+            <Button Variant="@(Danger ? ButtonVariant.Danger : ButtonVariant.Primary)" Label="@ConfirmLabel"
+                    Busy="Busy" BusyLabel="@BusyLabel" OnClick="_ => OnConfirm.InvokeAsync()" />
+        </div>
+    }
+</dialog>
+
+@code {
+    private readonly string _titleId = $"dialog-{Guid.NewGuid():N}";
+    private ElementReference _dialog;
+    private Interop? _interop;
+    private bool _shown;
+
+    /// <summary>The parent owns this. Set it false in OnCancel, and in OnConfirm once the action has succeeded.</summary>
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Names the action, for example "Delete room". Never "OK".</summary>
+    [Parameter, EditorRequired] public string ConfirmLabel { get; set; } = "";
+    [Parameter] public string CancelLabel { get; set; } = "Cancel";
+    [Parameter] public bool Danger { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? BusyLabel { get; set; }
+    /// <summary>A failure of the action, shown inside the dialog.</summary>
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Open == _shown) return;
+
+        _shown = Open;
+        _interop ??= new Interop(Js);
+        await _interop.InvokeAsync(Open ? "showDialog" : "closeDialog", _dialog);
+    }
+
+    private Task CancelAsync() => Busy ? Task.CompletedTask : OnCancel.InvokeAsync();
+
+    // A browser may close the dialog on a repeated Escape although the first was prevented.
+    private Task OnClosedAsync()
+    {
+        if (!Open || !_shown) return Task.CompletedTask;
+
+        _shown = false;
+        return OnCancel.InvokeAsync();
+    }
+
+    public ValueTask DisposeAsync() => _interop?.DisposeAsync() ?? ValueTask.CompletedTask;
+}

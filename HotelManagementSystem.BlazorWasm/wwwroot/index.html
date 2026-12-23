@@ -1,52 +1,41 @@
-﻿<!DOCTYPE html>
-<html>
+<!DOCTYPE html>
+<html lang="en">
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Hotel Management System</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hotel Reservations</title>
     <base href="/" />
-
-    <link href="css/bootstrap/bootstrap.min.css" rel="stylesheet" />
-    <link href="plugin/font-awesome/css/font-awesome.css" rel="stylesheet" />
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css" rel="stylesheet" />
+    <link rel="preload" id="webassembly" />
+    <link href="_content/HotelManagementSystem.Components/css/tokens.css" rel="stylesheet" />
+    <link href="_content/HotelManagementSystem.Components/css/base.css" rel="stylesheet" />
     <link href="css/app.css" rel="stylesheet" />
+    <script type="importmap"></script>
 </head>
 
-<body>
-    <app>Loading...</app>
-
-    <div id="blazor-error-ui">
-        An unhandled error has occurred.
-        <a href="" class="reload">Reload</a>
-        <a class="dismiss">🗙</a>
+<body class="theme-guest">
+    <div id="app">
+        <div id="boot" class="boot">
+            <p class="boot-name">Hotel Reservations</p>
+            <div class="boot-loading">
+                <div class="boot-bar" role="progressbar" aria-label="Loading the site"><span></span></div>
+                <p>Loading the site</p>
+            </div>
+            <div class="boot-failed" role="alert">
+                <p>The site didn't load.</p>
+                <button type="button" class="btn btn-primary" id="boot-reload">Reload</button>
+            </div>
+        </div>
     </div>
-    <script src="https://code.jquery.com/jquery-3.4.1.min.js"
-            integrity="sha256-CSXorXvZcTkaix6Yvo6HppcZGetbYMGWSFlBw8HfCJo="
-            crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"
-            integrity="sha384-UO2eT0CpHqdSJQ6hJty5KVphtPhzWj9WO1clHTMGa3JDZwrnQq4sF86dIHNDz0W1"
-            crossorigin="anonymous"></script>
-    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"
-            integrity="sha384-JjSmVgyd0p3pXB1rRibZUAYoIIy6OrQ6VrjIEaFf/nJGzIxFDsf4x0xIM+B07jRM"
-            crossorigin="anonymous"></script>
-<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
-    <script src="_framework/blazor.webassembly.js"></script>
-    <script src="https://js.stripe.com/v3/" defer></script>
-<script src="StripePayment.js" defer></script>
-<script src="fbInit.js"></script>
-<script src="FacebookLogin.js"></script>
-    <script src="Common.js"></script>
-    <!--<script>
-        window.initializeCarousel = () => {
-            $('#carouselExampleIndicators').carousel({ interval: 2000 });
-            $('#carouselExampleIndicators-prev').click(
-                () => $('#carouselExampleIndicators').carousel('prev'));
-            $('#carouselExampleIndicators-next').click(
-                () => $('#carouselExampleIndicators').carousel('next'));
-        }
-    </script>-->
 
+    <div id="blazor-error-ui" role="alert">
+        <span>Something went wrong. Reload the page to continue.</span>
+        <button type="button" class="btn btn-secondary reload">Reload</button>
+        <button type="button" class="btn btn-secondary dismiss">Dismiss</button>
+    </div>
+
+    <script src="boot.js"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
 </body>
 
 </html>

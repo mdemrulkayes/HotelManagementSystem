@@ -1,57 +1,56 @@
-﻿@page "/login"
-@layout AuthenticationLayout
-@inherits LoginBase
+@page "/login"
+@inject IAuthenticationService Authentication
+@inject NavigationManager Navigation
 
+<PageTitle>Sign in - Hotel Reservations</PageTitle>
 
-<div class="row">
-    <div class="offset-3 col-md-6">
-        <div class="card">
-            <div class="card-body">
-                <h5 class="card-title" style="font-weight:bold; color:purple">Login</h5>
-                <EditForm Model="@authenticationDTO" OnValidSubmit="@HandelLogin">
-                    <DataAnnotationsValidator />
-                    <div class="form-group">
-                        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
-                        {
-                            <Error ErrorMessage="@ErrorMessage" />
-                        }
-                        @if (!string.IsNullOrWhiteSpace(SuccessMessage))
-                        {
-                            <Success SuccessMessage="@SuccessMessage" />
-                        }
-                    </div>
-                    <div class="form-group">
-                        <input class="form-control" @bind="authenticationDTO.UserName" placeholder="Email address" />
-                        <ValidationMessage For="@(() => authenticationDTO.UserName)" />
-                    </div>
-                    <div class="form-group">
-                        <input type="password" class="form-control" @bind="authenticationDTO.Password" placeholder="Password" />
-                        <ValidationMessage For="@(() => authenticationDTO.Password)" />
-                    </div>
-                    <div class="form-group">
-                        @if (IsProcessStart)
-                        {
-                            <button class="btn btn-primary btn-block" disabled="disabled" type="button"><i class="fa fa-spin fa-spinner"></i> Processing..</button>
-                        }
-                        else
-                        {
-                            <input type="submit" class="btn btn-primary btn-block" value="Login" />
-                        }
-
-                    </div>
-                    <div class="form-group">
-
-                        <button class="btn btn-primary btn-block" type="button" @onclick="HandleFbLogin">Login with facebook</button>
-
-                    </div>
-                    <div class="form-group">
-                        <NavLink class="font-weight-normal text-center" href="forgot-password">Forgot Password?</NavLink>
-                    </div>
-                    <div class="form-group">
-                        <NavLink class="font-weight-normal text-center" href="registration">Create new account</NavLink>
-                    </div>
-                </EditForm>
-            </div>
-        </div>
+<div class="narrow">
+    <PageHeader Title="Sign in" />
+    <div class="panel">
+        @if (_error is not null)
+        {
+            <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" />
+        }
+        <EditForm Context="form" Model="_model" OnValidSubmit="SignInAsync" class="form">
+            <DataAnnotationsValidator />
+            <Field Label="Email" Id="email" For="() => _model.UserName">
+                <TextInput @attributes="context.Attributes" @bind-Value="_model.UserName" type="email" autocomplete="username" />
+            </Field>
+            <Field Label="Password" Id="password" For="() => _model.Password">
+                <TextInput @attributes="context.Attributes" @bind-Value="_model.Password" type="password" autocomplete="current-password" />
+            </Field>
+            <Button Type="submit" Label="Sign in" Block="true" Busy="_busy" BusyLabel="Signing in..." />
+        </EditForm>
+        <ul class="link-list">
+            <li><a href="forgot-password">Forgot your password?</a></li>
+            <li><a href="registration">Create an account</a></li>
+        </ul>
     </div>
 </div>
+
+@code {
+    private readonly AuthenticationDTO _model = new();
+    private ApiException? _error;
+    private bool _busy;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? Back { get; set; }
+
+    private async Task SignInAsync()
+    {
+        if (_busy) return;
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Authentication.SignIn(_model);
+            Navigation.NavigateTo(Helpers.ReturnUrl.Local(Back));
+        }
+        catch (ApiException e)
+        {
+            _error = e;
+        }
+
+        _busy = false;
+    }
+}

@@ -1,67 +1,80 @@
-﻿@page "/registration"
-@layout AuthenticationLayout
-@inherits RegistrationBase
-<div class="row">
-    <div class="offset-3 col-md-6">
-        <div class="card">
-            <div class="card-body">
-                <h5 class="card-title" style="font-weight:bold; color:purple">Registration</h5>
-                <EditForm Model="UserRegistrationVm" OnValidSubmit="HandelRegistration">
-                    <div class="form-group">
-                        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
-                        {
-                            <Error ErrorMessage="@ErrorMessage" />
-                        }
-                        @if (!string.IsNullOrWhiteSpace(SuccessMessage))
-                        {
-                            <Success SuccessMessage="@SuccessMessage" />
-                        }
-                    </div>
-                    <DataAnnotationsValidator />
-                    <div class="form-group">
-                        <input id="name" class="form-control" placeholder="Name" @bind-value="UserRegistrationVm.Name" />
-                        <ValidationMessage For="@(() => UserRegistrationVm.Name)" />
-                    </div>
+@page "/registration"
+@page "/register"
+@inject IAuthenticationService Authentication
 
-                    <div class="form-group">
-                        <input id="email" class="form-control" placeholder="Email" @bind-value="UserRegistrationVm.Email" />
-                        <ValidationMessage For="@(() => UserRegistrationVm.Email)" />
-                    </div>
+<PageTitle>Register - Hotel Reservations</PageTitle>
 
-                    <div class="form-group">
-                        <input id="phoneNo" class="form-control" placeholder="Phone Number" @bind-value="UserRegistrationVm.PhoneNo" />
-                        <ValidationMessage For="@(() => UserRegistrationVm.PhoneNo)" />
-                    </div>
-
-                    <div class="form-group">
-                        <input id="password" class="form-control" type="password" placeholder="Password" @bind-value="UserRegistrationVm.Password" />
-                        <ValidationMessage For="@(() => UserRegistrationVm.Password)" />
-                    </div>
-
-                    <div class="form-group">
-                        <input id="confirmPassword" class="form-control" type="password" placeholder="Confirm Password" @bind-value="UserRegistrationVm.ConfirmPassword" />
-                        <ValidationMessage For="@(() => UserRegistrationVm.ConfirmPassword)" />
-                    </div>
-                    <div class="form-group">
-                        @if (IsProcessStart)
-                        {
-                            <button class="btn btn-primary btn-block" disabled="disabled" type="button"><i class="fa fa-spin fa-spinner"></i> Processing..</button>
-                        }
-                        else
-                        {
-                            <button class="btn btn-primary btn-block" type="submit">Create account</button>
-                        }
-
-                    </div>
-                    <div class="form-group">
-                        <NavLink href="login" class="font-weight-normal col-6 text-center">Already have an account? Click here to login</NavLink>
-                    </div>
-                </EditForm>
-            </div>
-        </div>
-
+<div class="narrow">
+    <PageHeader Title="Create an account" />
+    <div class="panel">
+        @if (_error is not null)
+        {
+            <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" />
+        }
+        @if (_success is not null)
+        {
+            <Banner Tone="Tone.Success" Text="@_success" OnDismiss="() => _success = null">
+                <p><a href="login">Go to sign in</a></p>
+            </Banner>
+        }
+        <EditForm Context="form" Model="_model" OnValidSubmit="RegisterAsync" class="form">
+            <DataAnnotationsValidator />
+            <Field Label="Name" Id="name" For="() => _model.Name">
+                <TextInput @attributes="context.Attributes" @bind-Value="_model.Name" autocomplete="name" />
+            </Field>
+            <Field Label="Email" Id="email" For="() => _model.Email">
+                <TextInput @attributes="context.Attributes" @bind-Value="_model.Email" type="email" autocomplete="email" />
+            </Field>
+            <Field Label="Phone number" Id="phone" Optional="true">
+                <TextInput @attributes="context.Attributes" @bind-Value="_model.PhoneNo" type="tel" autocomplete="tel" />
+            </Field>
+            <Field Label="Password" Id="password" For="() => _model.Password">
+                <TextInput @attributes="context.Attributes" @bind-Value="_model.Password" type="password" autocomplete="new-password" />
+            </Field>
+            <Field Label="Confirm password" Id="confirm-password" For="() => _model.ConfirmPassword">
+                <TextInput @attributes="context.Attributes" @bind-Value="_model.ConfirmPassword" type="password" autocomplete="new-password" />
+            </Field>
+            <Button Type="submit" Label="Create account" Block="true" Busy="_busy" BusyLabel="Creating account..." />
+        </EditForm>
+        <ul class="link-list">
+            <li><a href="login">Already have an account? Sign in</a></li>
+        </ul>
     </div>
 </div>
 
+@code {
+    private UserRegistrationVm _model = new();
+    private ApiException? _error;
+    private string? _success;
+    private bool _busy;
 
+    private async Task RegisterAsync()
+    {
+        if (_busy) return;
 
+        _busy = true;
+        _error = null;
+        _success = null;
+        try
+        {
+            var result = await Authentication.SignUp(new UserRequestDTO
+            {
+                Name = _model.Name,
+                Email = _model.Email,
+                PhoneNo = _model.PhoneNo,
+                Password = _model.Password,
+                ConfirmPassword = _model.ConfirmPassword,
+                UserRole = _model.UserRole
+            });
+            // The API joins several messages with an HTML break; it is shown as text, one per line.
+            _success = result.SuccessMessage;
+            _model = new();
+        }
+        catch (ApiException e)
+        {
+            _error = e;
+        }
+
+        _busy = false;
+    }
+}

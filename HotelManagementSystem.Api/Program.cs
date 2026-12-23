@@ -1,35 +1,103 @@
+#nullable enable
 using System;
-using System.IO;
-using Microsoft.AspNetCore.Hosting;
+using System.Linq;
+using System.Net.Http;
+using System.Threading.Tasks;
+using HotelManagementSystem.Api.Extension;
+using HotelManagementSystem.Api.Infrastructure.Auth;
+using HotelManagementSystem.Api.Infrastructure.Email;
+using HotelManagementSystem.Api.Infrastructure.Errors;
+using HotelManagementSystem.Api.Infrastructure.Hosting;
+using HotelManagementSystem.Api.Infrastructure.OpenApi;
+using HotelManagementSystem.Hosting;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Serilog;
+using Stripe;
 
-namespace HotelManagementSystem.Api
+namespace HotelManagementSystem.Api;
+
+public class Program
 {
-    public class Program
+    public static async Task<int> Main(string[] args)
     {
-        public static IConfiguration Configuration { get; } = new ConfigurationBuilder()
-            .SetBasePath(Directory.GetCurrentDirectory())
-            .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
-            .AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production"}.json", optional: true)
-            .Build();
-        public static void Main(string[] args)
+        if (args.Contains(HealthCheckCommand.Switch))
+            return await HealthCheckCommand.RunAsync();
+
+        if (args.Contains(SetupCommand.Switch))
+            return await SetupCommand.RunAsync(args);
+
+        var app = Build(args);
+        await app.RunAsync();
+        return 0;
+    }
+
+    private static WebApplication Build(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(args);
+        builder.Logging.AddHmsJsonConsole();
+
+        var services = builder.Services;
+        services.AddSingleton(TimeProvider.System);
+        services.AddHmsDatabase();
+        services.RegisterServices();
+        services.AddHmsAuthentication();
+        services.AddHmsCors();
+        services.AddHmsEmail();
+        services.AddHmsErrorHandling();
+        services.AddHmsHealthChecks();
+        services.AddHmsOpenApi();
+        services.AddRouting(options => options.LowercaseUrls = true);
+        services.AddControllers(options =>
+                // Validation errors use the JSON field names.
+                options.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider()))
+            // Parser messages name internal types and must not reach the caller.
+            .AddJsonOptions(options => options.AllowInputFormatterExceptionMessages = false);
+
+        services.AddOptions<GuestSiteOptions>()
+            .BindConfiguration("")
+            .Validate(o => Uri.TryCreate(o.WasmUrl, UriKind.Absolute, out _),
+                "Setting 'WasmUrl' is required and must be an absolute address.")
+            .ValidateOnStart();
+
+        var app = builder.Build();
+
+        // Without a key the app still starts and only checkout fails.
+        var stripeKey = app.Configuration["Stripe:ApiKey"];
+        if (!string.IsNullOrWhiteSpace(stripeKey))
+            StripeConfiguration.StripeClient = new StripeClient(stripeKey, httpClient: new SystemNetHttpClient(
+                new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, maxNetworkRetries: 1));
+
+        app.UseReferenceId();
+        app.UseExceptionHandler();
+        app.UseStatusCodePages();
+
+        if (!app.Environment.IsDevelopment())
         {
-            Log.Logger = new LoggerConfiguration()
-                .ReadFrom.Configuration(Configuration)
-                .CreateLogger();
-            CreateHostBuilder(args).Build().Run();
+            app.UseHsts();
+            // The container health check uses plain HTTP.
+            app.UseWhen(context => !context.Request.Path.StartsWithSegments("/health"),
+                branch => branch.UseHttpsRedirection());
         }
 
-        public static IHostBuilder CreateHostBuilder(string[] args) =>
-            Host.CreateDefaultBuilder(args)
-                .ConfigureWebHostDefaults(webBuilder =>
-                {
-                    webBuilder.UseStartup<Startup>()
-                        .UseConfiguration(Configuration)
-                        .CaptureStartupErrors(true)
-                        .UseSetting("detailedErrors", "true");
-                });
+        app.UseRouting();
+        app.UseCors(CorsExtensions.GuestPolicy);
+        app.UseAuthentication();
+        app.UseAuthorization();
+
+        app.MapHmsOpenApi();
+        app.MapHmsHealthChecks();
+        app.MapControllers();
+
+        return app;
+    }
+
+    /// <summary>The guest site address used in account emails.</summary>
+    private sealed class GuestSiteOptions
+    {
+        public string? WasmUrl { get; set; }
     }
 }

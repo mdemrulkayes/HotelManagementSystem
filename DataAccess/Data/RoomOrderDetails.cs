@@ -10,9 +10,9 @@ namespace DataAccess.Data
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public int Id { get; set; }
         [Required]
-        public string UserId { get; set; }
+        public string UserId { get; set; } = null!;
         [Required]
-        public string StripeSessionId { get; set; }
+        public string StripeSessionId { get; set; } = null!;
         [Required]
         public DateTime CheckInDate { get; set; } = DateTime.UtcNow;
         [Required]
@@ -24,11 +24,11 @@ namespace DataAccess.Data
 
         public bool IsPaymentSuccessful { get; set; } = false;
         [Required]
-        public string Name { get; set; }
+        public string Name { get; set; } = null!;
         [Required]
-        public string Email { get; set; }
+        public string Email { get; set; } = null!;
 
         [ForeignKey("RoomId")]
-        public HotelRoom HotelRoom { get; set; }
+        public HotelRoom? HotelRoom { get; set; }
     }
 }

@@ -1,5 +1,9 @@
-﻿@inherits LayoutComponentBase
-<NavMenu />
-<div class="container-fluid">
-    @Body
+@inherits LayoutComponentBase
+
+<SkipLink />
+<div class="admin-shell">
+    <NavMenu />
+    <main id="main" class="admin-main" tabindex="-1">
+        @Body
+    </main>
 </div>

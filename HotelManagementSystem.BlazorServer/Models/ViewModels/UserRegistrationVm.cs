@@ -1,23 +1,23 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace HotelManagementSystem.BlazorServer.Models.ViewModels
 {
     public class UserRegistrationVm
     {
         [Required(ErrorMessage = "Name is required")]
-        public string Name { get; set; }
+        public string Name { get; set; } = "";
         [Required(ErrorMessage = "Email is required")]
         [RegularExpression("^[a-zA-Z0-9_.-]+@[a-zA-Z0-9-]+.[a-zA-Z0-9-.]+$", ErrorMessage = "Invalid email address")]
-        public string Email { get; set; }
-        public string PhoneNo { get; set; }
+        public string Email { get; set; } = "";
+        public string? PhoneNo { get; set; }
         [Required(ErrorMessage = "Password is required.")]
         [DataType(DataType.Password)]
-        public string Password { get; set; }
+        public string Password { get; set; } = "";
         [Required(ErrorMessage = "Confirm password is required")]
         [DataType(DataType.Password)]
-        [CompareProperty("Password",
+        [Compare("Password",
             ErrorMessage = "Password and Confirm Password must match")]
-        public string ConfirmPassword { get; set; }
+        public string ConfirmPassword { get; set; } = "";
 
         public string UserRole { get; set; } = "Admin";
     }

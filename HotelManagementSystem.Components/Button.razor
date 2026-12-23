@@ -1,0 +1,41 @@
+<button @attributes="AdditionalAttributes" type="@Type" class="@CssClass" disabled="@(Disabled || Busy)"
+        aria-disabled="@(Disabled || Busy ? "true" : null)" @onclick="OnClick">
+    @if (Busy && BusyLabel is not null)
+    {
+        @BusyLabel
+    }
+    else if (ChildContent is not null)
+    {
+        @ChildContent
+    }
+    else
+    {
+        @Label
+    }
+</button>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>"button" or "submit".</summary>
+    [Parameter] public string Type { get; set; } = "button";
+    [Parameter] public ButtonVariant Variant { get; set; } = ButtonVariant.Primary;
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>Replaces the label while busy, for example "Saving...".</summary>
+    [Parameter] public string? BusyLabel { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Block { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string CssClass
+    {
+        get
+        {
+            var css = $"btn btn-{Variant.ToString().ToLowerInvariant()}";
+            if (Block) css += " btn-block";
+            if (AdditionalAttributes?.TryGetValue("class", out var extra) == true) css += $" {extra}";
+            return css;
+        }
+    }
+}

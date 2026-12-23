@@ -1,7 +1,8 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
+using Business.Bookings;
 using Business.Core;
-using Business.Models;
-using DataAccess.Data;
+using Common.Contracts.Bookings;
+using Common.Contracts.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,12 +21,12 @@ namespace HotelManagementSystem.Api.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> Create([FromBody] RoomOrderDetails details)
+        public async Task<IActionResult> Create([FromBody] RoomOrderDTO details)
         {
             if (ModelState.IsValid)
             {
-                var result = await _repository.Create(details);
-                return Ok(result);
+                var result = await _repository.Create(details.ToNewOrder());
+                return Ok(result.ToDto());
             }
             else
             {
@@ -37,7 +38,7 @@ namespace HotelManagementSystem.Api.Controllers
         }
 
         [HttpPost("mark_payment_successful")]
-        public async Task<IActionResult> PaymentSuccessful([FromBody] RoomOrderDetails details)
+        public async Task<IActionResult> PaymentSuccessful([FromBody] RoomOrderDTO details)
         {
             var result = await _repository.MarkAsPaymentSuccessful(details.Id);
             if (result == null)
@@ -47,7 +48,7 @@ namespace HotelManagementSystem.Api.Controllers
                     ErrorMessage = "Can not mark payment as successful"
                 });
             }
-            return Ok(result);
+            return Ok(result.ToDto());
         }
     }
 }

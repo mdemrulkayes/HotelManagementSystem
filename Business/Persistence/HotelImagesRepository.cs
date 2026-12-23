@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Business.Core;
@@ -32,6 +32,11 @@ namespace Business.Persistence
         public async Task<int> DeleteHotelImageByImageId(int id)
         {
             var image = await _context.HotelRoomImages.FindAsync(id);
+            if (image == null)
+            {
+                return 0;
+            }
+
             _context.HotelRoomImages.Remove(image);
             return await _context.SaveChangesAsync();
         }

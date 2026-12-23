@@ -1,0 +1,36 @@
+<EditForm Context="form" Model="Stay" OnValidSubmit="() => OnSearch.InvokeAsync()" class="stay-search" role="search">
+    <fieldset>
+        <legend class="visually-hidden">Your stay</legend>
+        <Field Label="Check-in" Id="check-in">
+            <InputDate TValue="DateTime" @attributes="context.Attributes" Value="Stay.StartDate"
+                       ValueChanged="SetCheckIn" ValueExpression="() => Stay.StartDate" />
+        </Field>
+        <Field Label="Check-out" Id="check-out">
+            <InputDate @attributes="context.Attributes" @bind-Value="Stay.EndDate" min="@Iso(Stay.StartDate.AddDays(1))" />
+        </Field>
+        <p class="stay-nights" role="status">@Summary</p>
+        <Button Type="submit" Label="@SubmitLabel" Busy="Busy" BusyLabel="Searching..." Disabled="Stay.Nights < 1" />
+    </fieldset>
+</EditForm>
+
+@code {
+    [Parameter, EditorRequired] public HomeModelVm Stay { get; set; } = default!;
+    [Parameter] public string SubmitLabel { get; set; } = "Search rooms";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnSearch { get; set; }
+
+    private string Summary => Stay.Nights switch
+    {
+        < 1 => "Check-out must be after check-in.",
+        1 => "1 night",
+        var nights => $"{nights} nights"
+    };
+
+    private static string Iso(DateTime date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private void SetCheckIn(DateTime value)
+    {
+        Stay.StartDate = value;
+        if (Stay.EndDate.Date <= value.Date) Stay.EndDate = value.AddDays(1);
+    }
+}

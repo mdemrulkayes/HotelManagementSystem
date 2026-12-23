@@ -1,240 +1,206 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using AutoMapper;
 using Business.Core;
-using Business.DataModels;
+using Business.Rooms;
+using Common.Contracts.Rooms;
 using DataAccess.Data;
+using HotelManagementSystem.BlazorServer.Hosting;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.Extensions.Configuration;
-using Microsoft.JSInterop;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
-namespace HotelManagementSystem.BlazorServer.Pages.HotelRoom
+namespace HotelManagementSystem.BlazorServer.Pages.HotelRoom;
+
+/// <summary>Owns its repositories, and so its database context: a circuit-wide one would edit stale rooms.</summary>
+public class CreateEditBase : OwningComponentBase
 {
-    public class CreateEditBase: ComponentBase
+    private const int MaxFilesAtOnce = 10;
+    private const string DuplicateName = "Hotel Room name is already exists.";
+
+    private readonly List<string> _removed = [];
+    private IHotelRepository _rooms = default!;
+    private IHotelImagesRepository _images = default!;
+    private bool _authorized;
+
+    [Parameter]
+    public int? Id { get; set; }
+
+    [Inject]
+    private IFileUpload FileUpload { get; set; } = default!;
+    [Inject]
+    private IAuthenticationService AuthService { get; set; } = default!;
+    [Inject]
+    private NavigationManager NavigationManager { get; set; } = default!;
+    [Inject]
+    private Notices Notices { get; set; } = default!;
+    [Inject]
+    private ILogger<CreateEditBase> Logger { get; set; } = default!;
+
+    protected HotelRoomRequestDTO? Model { get; private set; }
+    protected bool IsNew => Id is null;
+    protected string Heading => IsNew ? "Create hotel room" : "Update hotel room";
+    protected bool IsNotFound { get; private set; }
+    protected string? LoadReferenceId { get; private set; }
+    protected bool IsSaving { get; private set; }
+    protected bool IsUploading { get; private set; }
+    protected string? ErrorMessage { get; private set; }
+    protected string? ReferenceId { get; private set; }
+    protected List<string> UploadErrors { get; } = [];
+    protected string? UploadReferenceId { get; private set; }
+    protected IReadOnlyList<string> Photos => Model?.ImageUrls ?? [];
+
+    protected override async Task OnInitializedAsync()
     {
-        [Parameter]
-        public int? Id { get; set; }
-        internal HotelRoomRequestDTO HotelRoomModel { get; set; } = new HotelRoomRequestDTO();
-        internal HotelRoomDTO HotelRoomDetails { get; set; } = new HotelRoomDTO();
-        private HotelRoomImage RoomImage { get; set; } = new HotelRoomImage();
-        private List<string> DeletedImageNames { get; set; } = new List<string>();
-
-        internal string Title { get; set; } = "Create";
-        internal bool IsProcessingStart { get; set; } = false;
-        internal bool IsImageUploaded { get; set; } = false;
-        internal bool IsImageUploadProcessStart { get; set; } = false;
-        internal string ImageProcessMessage { get; set; } = string.Empty;
-        internal bool IsStateChange { get; set; } = true;
-
-        [Inject]
-        public IHotelRepository HotelRepository { get; set; }
-        [Inject]
-        public IHotelImagesRepository HotelImagesRepository { get; set; }
-        [Inject]
-        public IMapper Mapper { get; set; }
-        [Inject]
-        public IFileUpload FileUpload { get; set; }
-        [Inject]
-        internal IAuthenticationService AuthService { get; set; }
-        [Inject]
-        internal NavigationManager NavigationManager { get; set; }
-        [Inject]
-        internal IJSRuntime JSRuntime { get; set; }
-        [Inject]
-        internal IConfiguration Configuration { get; set; }
-
-        protected override async Task OnInitializedAsync()
+        _authorized = await AuthService.IsUserAuthorized();
+        if (!_authorized)
         {
-            if (!await AuthService.IsUserAuthorized())
+            NavigationManager.NavigateTo("login", true);
+            return;
+        }
+        _rooms = ScopedServices.GetRequiredService<IHotelRepository>();
+        _images = ScopedServices.GetRequiredService<IHotelImagesRepository>();
+        await LoadAsync();
+    }
+
+    protected async Task LoadAsync()
+    {
+        IsNotFound = false;
+        LoadReferenceId = ErrorMessage = ReferenceId = null;
+        Model = null;
+        _removed.Clear();
+        UploadErrors.Clear();
+
+        if (Id is not { } id)
+        {
+            Model = new HotelRoomRequestDTO { ImageUrls = [] };
+            return;
+        }
+
+        try
+        {
+            var room = await _rooms.GetHotelRoom(id);
+            if (room is null || room.IsDeleted)
             {
-                NavigationManager.NavigateTo("login", true);
+                IsNotFound = true;
                 return;
             }
-            if (Id != null)
+
+            var model = room.ToRequest();
+            model.ImageUrls = room.HotelRoomImages?.Select(x => x.RoomImageUrl).OfType<string>().ToList() ?? [];
+            Model = model;
+        }
+        catch (Exception e)
+        {
+            LoadReferenceId = Failures.Report(Logger, e, "loading a room");
+        }
+    }
+
+    protected async Task SaveAsync()
+    {
+        if (!_authorized || IsSaving || IsUploading || Model is null || Photos.Count == 0) return;
+        IsSaving = true;
+        ErrorMessage = ReferenceId = null;
+        try
+        {
+            var sameName = await _rooms.IsSameNameRoomAlreadyExists(Model.Name);
+            if (sameName is not null && sameName.Id != Model.Id)
             {
-                Title = "Update";
-                HotelRoomDetails = await HotelRepository.GetHotelRoom(Id.Value);
+                ErrorMessage = DuplicateName;
+                IsSaving = false;
+                return;
+            }
+
+            Model.UserId = AuthService.User!.Id;
+            if (IsNew)
+            {
+                var created = await _rooms.CreateHotelRoom(Model);
+                await AddImagesAsync(created.Id);
+                Notices.Success("Hotel Room created successfully.");
             }
             else
             {
-                HotelRoomDetails = new HotelRoomDTO();
+                await _rooms.UpdateHotelRoom(Model.Id, Model);
+                await _images.DeleteHotelImageByHotelRoomId(Model.Id);
+                await AddImagesAsync(Model.Id);
+                Notices.Success("Hotel Room updated successfully");
+                // Files go only once the room no longer refers to them.
+                _removed.ForEach(DeleteFile);
             }
 
-            Mapper.Map(HotelRoomDetails, HotelRoomModel);
-            if (HotelRoomDetails?.HotelRoomImages != null)
-            {
-                IsImageUploaded = true;
-                HotelRoomModel.ImageUrls = HotelRoomDetails.HotelRoomImages.Select(x => x.RoomImageUrl).ToList();
-            }
-           
+            NavigationManager.NavigateTo("hotel-rooms");
+        }
+        catch (Exception e)
+        {
+            ReferenceId = Failures.Report(Logger, e, "saving a room");
+            ErrorMessage = Failures.Text;
+            IsSaving = false;
+        }
+    }
+
+    protected async Task HandleImageUploadAsync(InputFileChangeEventArgs args)
+    {
+        if (!_authorized || IsUploading || Model is null) return;
+        UploadErrors.Clear();
+        UploadReferenceId = null;
+        if (args.FileCount > MaxFilesAtOnce)
+        {
+            UploadErrors.Add($"Choose at most {MaxFilesAtOnce} photos at a time.");
+            return;
         }
 
-        internal async Task HandleHotelRoomCreate()
+        IsUploading = true;
+        foreach (var file in args.GetMultipleFiles(MaxFilesAtOnce))
         {
             try
             {
-                IsProcessingStart = true;
-                if (HotelRoomModel.Id != 0 && Title == "Update") 
-                {
-                    var roomDetailsByName = await HotelRepository.IsSameNameRoomAlreadyExists(HotelRoomModel.Name);
-                    if (roomDetailsByName != null && roomDetailsByName.Id != HotelRoomModel.Id)
-                    {
-                        throw new Exception("Hotel Room name is already exists.");
-                    }
-                    //Update the hotel room here
-                    var updateRoomResult = await HotelRepository.UpdateHotelRoom(HotelRoomModel.Id, HotelRoomModel);
-
-                    if (HotelRoomModel.ImageUrls != null && HotelRoomModel.ImageUrls.Any())
-                    {
-                        //Delete hotel images from folder
-                        if (DeletedImageNames != null && DeletedImageNames.Any())
-                        {
-                            foreach (var deletedImageName in DeletedImageNames)
-                            {
-                                var result = FileUpload.DeleteFile(deletedImageName);
-                            }
-                        }
-
-                        //Delete Hotel Old Images
-                        await HotelImagesRepository.DeleteHotelImageByHotelRoomId(updateRoomResult.Id);
-
-                        //Create Hotel new Images
-                        await AddHotelRoomImage(updateRoomResult);
-                    }
-                    
-                    await JSRuntime.InvokeVoidAsync("ShowToaster", "success", "Success", "Hotel Room updated successfully");
-                }
-                else
-                {
-                    if (HotelRoomModel.ImageUrls == null || HotelRoomModel.ImageUrls.Count <= 0)
-                    {
-                        throw new Exception("Please upload image.");
-                    }
-
-                    var roomDetailsByName = await HotelRepository.IsSameNameRoomAlreadyExists(HotelRoomModel.Name);
-                    if (roomDetailsByName != null)
-                    {
-                        throw new Exception("Hotel Room name is already exists.");
-                    }
-
-                    HotelRoomModel.UserId = AuthService.User.Id;
-                    //Create new Hotel room here
-                    var createdResult = await HotelRepository.CreateHotelRoom(HotelRoomModel);
-                    //Create Hotel Images
-                    await AddHotelRoomImage(createdResult);
-                    HotelRoomModel = new HotelRoomRequestDTO();
-                    HotelRoomDetails = new HotelRoomDTO();
-                    await JSRuntime.InvokeVoidAsync("ShowToaster", "success", "Success", "Hotel Room created successfully.");
-                }
-                NavigationManager.NavigateTo("/");
-                IsProcessingStart = false;
+                var url = await FileUpload.UploadFile(file);
+                (Model.ImageUrls ??= []).Add(url);
+            }
+            catch (ImageRejectedException e)
+            {
+                UploadErrors.Add($"{file.Name}: {e.Message}");
             }
             catch (Exception e)
             {
-                IsProcessingStart = false;
-                await JSRuntime.InvokeVoidAsync("ShowToaster", "error", "Error Occured", e.Message);
+                UploadReferenceId = Failures.Report(Logger, e, "storing a room photo");
+                UploadErrors.Add($"{file.Name}: {Failures.Text}");
             }
-        }
-
-        public async Task HandleImageUpload(InputFileChangeEventArgs args)
-        {
-            IsImageUploadProcessStart = true;
-            ImageProcessMessage = "Please wait.. Images are uploading...";
-            try
-            {
-                var files = args.GetMultipleFiles();
-                var images = new List<string>();
-                if (files.Any())
-                {
-                    foreach (var file in files)
-                    {
-                        FileInfo fileInfo = new FileInfo(file.Name);
-                        if (fileInfo.Extension.ToLower() == ".jpg" || fileInfo.Extension.ToLower() == ".png" || fileInfo.Extension.ToLower() == ".jpeg")
-                        {
-                            var uploadedImagePath = await FileUpload.UploadFile(file);
-                            images.Add(uploadedImagePath);
-                        }
-                    }
-
-                    if (images.Any())
-                    {
-                        if (HotelRoomModel.ImageUrls != null && HotelRoomModel.ImageUrls.Any())
-                        {
-                            HotelRoomModel.ImageUrls.AddRange(images);
-                        }
-                        else
-                        {
-                            HotelRoomModel.ImageUrls = new List<string>();
-                            HotelRoomModel.ImageUrls?.AddRange(images);
-                        }
-                        
-                        IsImageUploaded = true;
-                    }
-                    else
-                    {
-                        await JSRuntime.InvokeVoidAsync("ShowToaster", "error", "Error Occured", "Image uploading failed");
-                    }
-                }
-                else
-                {
-                    await JSRuntime.InvokeVoidAsync("ShowToaster", "error", "Error Occured", "Please select .jpg/.jpeg/.png file only");
-                }
-            }
-            catch (Exception e)
-            {
-                await JSRuntime.InvokeVoidAsync("ShowToaster", "error", "Error Occured", e.Message);
-            }
-
-            IsImageUploadProcessStart = false;
-            ImageProcessMessage = "";
-        }
-
-        private async Task AddHotelRoomImage(HotelRoomDTO roomDetails)
-        {
-            foreach (var imageUrl in HotelRoomModel.ImageUrls)
-            {
-                RoomImage = new HotelRoomImage()
-                {
-                    RoomId = roomDetails.Id,
-                    RoomImageUrl = imageUrl
-                };
-                var createHotelRoomImage = await HotelImagesRepository.CreateHotelRoomImage(RoomImage);
-            }
-        }
-
-        internal async Task DeletePhoto(string imageUrl)
-        {
-            IsImageUploadProcessStart = true;
-            ImageProcessMessage = "Please wait.. Images are deleting...";
-            try
-            {
-                var imageIndex = HotelRoomModel.ImageUrls.FindIndex(x => x == imageUrl);
-                var imageName = imageUrl.Replace($"{Configuration["ImageUrl"]}/RoomImages/", "");
-                if (HotelRoomModel.Id == 0 && Title == "Create")
-                {
-                    var result = FileUpload.DeleteFile(imageName);
-                }
-                else
-                {
-                    DeletedImageNames ??= new List<string>();
-                    DeletedImageNames.Add(imageName);
-                }
-                
-                HotelRoomModel.ImageUrls.RemoveAt(imageIndex);
-            }
-            catch (Exception e)
-            {
-                await JSRuntime.InvokeVoidAsync("ShowToaster", "error", "Error Occured", e.Message);
-            }
-            IsImageUploadProcessStart = false;
-            ImageProcessMessage = "";
-            IsImageUploaded = HotelRoomModel.ImageUrls.Any();
             StateHasChanged();
         }
+        IsUploading = false;
+    }
+
+    protected void DeletePhoto(string imageUrl)
+    {
+        if (Model?.ImageUrls?.Remove(imageUrl) != true) return;
+
+        // A new room has not been saved, so nothing else refers to the file.
+        if (IsNew)
+            DeleteFile(imageUrl);
+        else
+            _removed.Add(imageUrl);
+    }
+
+    private void DeleteFile(string imageUrl)
+    {
+        try
+        {
+            FileUpload.DeleteFile(imageUrl);
+        }
+        catch (Exception e)
+        {
+            // An unreferenced file left on disk is harmless; the room is already right.
+            Failures.Report(Logger, e, "deleting a room photo");
+        }
+    }
+
+    private async Task AddImagesAsync(int roomId)
+    {
+        foreach (var url in Photos)
+            await _images.CreateHotelRoomImage(new HotelRoomImage { RoomId = roomId, RoomImageUrl = url });
     }
 }

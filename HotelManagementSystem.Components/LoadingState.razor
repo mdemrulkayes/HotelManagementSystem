@@ -1,0 +1,79 @@
+@implements IDisposable
+@inject IServiceProvider Services
+
+<div class="loading-state">
+    <div aria-busy="true">
+        <span class="visually-hidden">Loading @What</span>
+        <div aria-hidden="true">
+            @if (ChildContent is not null)
+            {
+                @ChildContent
+            }
+            else
+            {
+                <div class="skeleton skeleton-title"></div>
+                <div class="skeleton skeleton-line"></div>
+                <div class="skeleton skeleton-line"></div>
+            }
+        </div>
+    </div>
+    @if (_slow)
+    {
+        <p role="status">This is taking longer than usual.</p>
+        @if (OnRetry.HasDelegate)
+        {
+            <Button Variant="ButtonVariant.Secondary" Label="Try again" OnClick="_ => RetryAsync()" />
+        }
+    }
+</div>
+
+@code {
+    private CancellationTokenSource? _timer;
+    private bool _slow;
+
+    /// <summary>What is loading, for screen readers: "rooms".</summary>
+    [Parameter, EditorRequired] public string What { get; set; } = "";
+    /// <summary>Skeleton blocks shaped like the content (class "skeleton").</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+    [Parameter] public TimeSpan SlowAfter { get; set; } = TimeSpan.FromSeconds(10);
+
+    protected override void OnInitialized() => Start();
+
+    private void Start()
+    {
+        Dispose();
+        _slow = false;
+        _timer = new CancellationTokenSource();
+        _ = WaitAsync(_timer.Token);
+    }
+
+    private async Task WaitAsync(CancellationToken cancellationToken)
+    {
+        var clock = Services.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System;
+        try
+        {
+            await Task.Delay(SlowAfter, clock, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        _slow = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private Task RetryAsync()
+    {
+        Start();
+        return OnRetry.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        _timer?.Cancel();
+        _timer?.Dispose();
+        _timer = null;
+    }
+}

@@ -1,19 +1,19 @@
-﻿@page "/"
-@using HotelManagementSystem.BlazorServer.Services
-@inject NavigationManager NavigationManager;
-@inject IAuthenticationService AuthenticationService;
-<div class="row mt-4">
-    <h4>Welcome to Hotel Management System</h4>
-</div>
+@page "/"
+@inject NavigationManager NavigationManager
+@inject IAuthenticationService AuthenticationService
 
-@code
-{
+<PageTitle>Hotel Admin</PageTitle>
+<LoadingState What="the admin site" />
+
+@code {
+    // The room list is the landing page until the dashboard exists.
     protected override async Task OnInitializedAsync()
     {
         if (!await AuthenticationService.IsUserAuthorized())
         {
-            NavigationManager.NavigateTo("login",true);
+            NavigationManager.NavigateTo("login", true);
             return;
         }
+        NavigationManager.NavigateTo("hotel-rooms", replace: true);
     }
 }

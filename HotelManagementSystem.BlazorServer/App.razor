@@ -1,12 +1,39 @@
-﻿<Router AppAssembly="@typeof(Program).Assembly">
-    <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
-    </Found>
-    <NotFound>
-        <CascadingAuthenticationState>
-            <LayoutView Layout="@typeof(MainLayout)">
-                <p>Sorry, there's nothing at this address.</p>
-            </LayoutView>
-        </CascadingAuthenticationState>
-    </NotFound>
-</Router>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="stylesheet" href="@Assets["_content/HotelManagementSystem.Components/css/tokens.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/HotelManagementSystem.Components/css/base.css"]" />
+    <link rel="stylesheet" href="@Assets["css/admin.css"]" />
+    <link rel="icon" href="@Assets["favicon.ico"]" />
+    <HeadOutlet @rendermode="InteractiveNoPrerender" />
+</head>
+<body class="theme-admin">
+    <Routes @rendermode="InteractiveNoPrerender" />
+
+    <div id="components-reconnect-modal" class="reconnect" role="alert">
+        <div class="reconnect-box">
+            <p class="reconnect-trying">Connection lost. Reconnecting...</p>
+            <div class="reconnect-failed">
+                <p>Couldn't reconnect. Reload the page. Unsaved changes are lost.</p>
+                <a class="btn btn-primary" href="">Reload</a>
+            </div>
+        </div>
+    </div>
+
+    <div id="blazor-error-ui" role="alert">
+        <span>Something went wrong. Reload the page to continue.</span>
+        <a class="btn btn-secondary reload" href="">Reload</a>
+        <button type="button" class="btn btn-secondary dismiss">Dismiss</button>
+    </div>
+
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    // Protected session storage cannot be read while prerendering.
+    private static readonly IComponentRenderMode InteractiveNoPrerender = new InteractiveServerRenderMode(prerender: false);
+}

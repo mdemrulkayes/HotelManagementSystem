@@ -1,0 +1,65 @@
+@inject IJSRuntime Js
+
+<div class="@($"banner banner-{Tone.ToString().ToLowerInvariant()}")" role="@(Tone == Tone.Danger ? "alert" : "status")">
+    <Icon Name="IconFor" />
+    <div class="banner-body">
+        @if (!string.IsNullOrEmpty(Title))
+        {
+            <p class="banner-title">@Title</p>
+        }
+        @if (!string.IsNullOrEmpty(Text))
+        {
+            <p>@Text</p>
+        }
+        @ChildContent
+        @if (!string.IsNullOrEmpty(ReferenceId))
+        {
+            <p class="banner-reference">
+                <span>Reference: <code>@ReferenceId</code></span>
+                <button type="button" class="btn btn-link" @onclick="CopyAsync">@(_copied ? "Copied" : "Copy")<span class="visually-hidden"> reference</span></button>
+            </p>
+        }
+        @if (Action is not null)
+        {
+            <div class="banner-action">@Action</div>
+        }
+    </div>
+    @if (OnDismiss.HasDelegate)
+    {
+        <button type="button" class="btn-icon" aria-label="Dismiss" @onclick="OnDismiss"><Icon Name="IconName.Close" /></button>
+    }
+</div>
+
+@code {
+    private bool _copied;
+
+    [Parameter] public Tone Tone { get; set; } = Tone.Info;
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Action { get; set; }
+    /// <summary>The API's reference id. Shown with a copy button.</summary>
+    [Parameter] public string? ReferenceId { get; set; }
+    /// <summary>Set it to make the banner dismissible (success messages).</summary>
+    [Parameter] public EventCallback OnDismiss { get; set; }
+
+    private IconName IconFor => Tone switch
+    {
+        Tone.Success => IconName.Check,
+        Tone.Info => IconName.Info,
+        _ => IconName.Warning
+    };
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", ReferenceId);
+            _copied = true;
+        }
+        catch (JSException)
+        {
+            // Clipboard refused (no permission or plain HTTP): the reference stays selectable on screen.
+        }
+    }
+}

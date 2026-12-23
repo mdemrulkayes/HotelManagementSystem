@@ -1,0 +1,21 @@
+using System;
+using Common.Contracts.Shared;
+
+namespace Business.Shared;
+
+/// <summary>
+/// A failure the user may be told about. <see cref="Code"/> is one of <see cref="ErrorCodes"/> and the message is shown
+/// to the user as it is, so it never carries technical or personal detail. That belongs in the inner exception, which
+/// is only logged.
+/// </summary>
+public class AppException : Exception
+{
+    public AppException(string code, string message, Exception? innerException = null)
+        : base(message, innerException)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        Code = code;
+    }
+
+    public string Code { get; }
+}

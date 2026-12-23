@@ -9,9 +9,9 @@ namespace DataAccess.Data
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public int Id { get; set; }
         public int RoomId { get; set; }
-        public string RoomImageUrl { get; set; }
+        public string? RoomImageUrl { get; set; }
 
         [ForeignKey("RoomId")]
-        public virtual HotelRoom HotelRoom { get; set; }
+        public virtual HotelRoom? HotelRoom { get; set; }
     }
 }

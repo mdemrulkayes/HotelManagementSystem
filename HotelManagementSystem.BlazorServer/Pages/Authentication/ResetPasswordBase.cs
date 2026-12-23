@@ -1,72 +1,59 @@
-﻿using System;
 using System.Threading.Tasks;
-using System.Web;
-using Business.DataModels;
+using Common.Contracts.Accounts;
 using HotelManagementSystem.BlazorServer.Models.ViewModels;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.WebUtilities;
 
-namespace HotelManagementSystem.BlazorServer.Pages.Authentication
+namespace HotelManagementSystem.BlazorServer.Pages.Authentication;
+
+public class ResetPasswordBase : ComponentBase
 {
-    public class ResetPasswordBase: ComponentBase
+    [Inject]
+    public IAuthenticationService AuthenticationService { get; set; } = default!;
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    protected ResetPasswordVm Model { get; private set; } = new();
+    protected bool IsProcessStart { get; private set; }
+    protected string? ErrorMessage { get; private set; }
+    protected string? ReferenceId { get; private set; }
+    protected string? SuccessMessage { get; private set; }
+
+    protected override void OnInitialized()
     {
+        var query = QueryHelpers.ParseQuery(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).Query);
+        query.TryGetValue("userid", out var userId);
+        query.TryGetValue("token", out var token);
+        Model.UserId = userId.ToString();
+        Model.Token = token.ToString();
 
-        [Inject]
-        public IAuthenticationService AuthenticationService { get; set; }
-        [Inject]
-        public NavigationManager NavigationManager { get; set; }
+        if (string.IsNullOrWhiteSpace(Model.UserId) || string.IsNullOrWhiteSpace(Model.Token))
+            NavigationManager.NavigateTo("/forgot-password");
+    }
 
-        public PasswordResetDTO ResetPasswordDto = new PasswordResetDTO(); 
-        public ResetPasswordVm ResetPasswordVm = new ResetPasswordVm();
-        public bool IsProcessStart { get; set; }
-        public string ErrorMessage { get; set; }
-        public string SuccessMessage { get; set; }
-
-        protected override void OnInitialized()
+    protected async Task HandleResetPasswordAsync()
+    {
+        if (IsProcessStart) return;
+        IsProcessStart = true;
+        ErrorMessage = ReferenceId = SuccessMessage = null;
+        try
         {
-            var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
-            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("userid",out var userId))
+            var result = await AuthenticationService.ResetPassword(new PasswordResetDTO
             {
-                ResetPasswordVm.UserId = userId;
-                
-            }
-
-            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("token", out var token))
-            {
-                ResetPasswordVm.Token = HttpUtility.UrlEncode(token);
-            }
-
-            if (string.IsNullOrWhiteSpace(ResetPasswordVm.UserId) || string.IsNullOrWhiteSpace(ResetPasswordVm.Token))
-            {
-                NavigationManager.NavigateTo("/forgot-password");
-            }
+                UserId = Model.UserId,
+                Token = Model.Token,
+                NewPassword = Model.NewPassword,
+                ConfirmNewPassword = Model.ConfirmNewPassword
+            });
+            SuccessMessage = result.SuccessMessage;
+            Model = new ResetPasswordVm { UserId = Model.UserId, Token = Model.Token };
         }
-
-        public async Task HandelResetPassword()
+        catch (AccountException e)
         {
-            IsProcessStart = true;
-            ErrorMessage = "";
-            SuccessMessage = "";
-            try
-            {
-                ResetPasswordDto = new PasswordResetDTO()
-                {
-                    UserId = ResetPasswordVm.UserId,
-                    Token = HttpUtility.UrlDecode(ResetPasswordVm.Token),
-                    NewPassword = ResetPasswordVm.NewPassword,
-                    ConfirmNewPassword = ResetPasswordVm.ConfirmNewPassword
-                };
-                var result = await AuthenticationService.ResetPassword(ResetPasswordDto);
-                SuccessMessage = result.SuccessMessage;
-            }
-            catch (Exception e)
-            {
-                ErrorMessage = e.Message;
-            }
-            IsProcessStart = false;
-            ResetPasswordDto = new PasswordResetDTO();
-            ResetPasswordVm = new ResetPasswordVm();
+            ErrorMessage = e.Message;
+            ReferenceId = e.ReferenceId;
         }
+        IsProcessStart = false;
     }
 }

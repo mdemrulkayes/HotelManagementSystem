@@ -1,75 +1,111 @@
-﻿
-@using Business.DataModels
-@inject ProtectedSessionStorage SessionStorage;
-@inject NavigationManager NavigationManager;
+@implements IDisposable
+@implements IAsyncDisposable
+@inject IAuthenticationService Authentication
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
 
-<nav class="navbar navbar-expand-lg navbar-light" style="border-bottom: 1px solid #ccc; box-shadow: 0 0 8px 0 #cccccc">
-    <a class="navbar-brand" href="#">Hotel Management System</a>
-    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-        <span class="navbar-toggler-icon"></span>
+<aside class="sidebar">
+    <p class="sidebar-brand">Hotel Admin</p>
+    @Links
+</aside>
+
+<header class="topbar">
+    <button type="button" class="btn-icon topbar-menu" aria-haspopup="dialog" @onclick="OpenAsync">
+        <Icon Name="IconName.Menu" /><span>Menu</span>
     </button>
-    <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
-        <ul class="navbar-nav">
+    <p class="topbar-brand">Hotel Admin</p>
+</header>
 
-            <li class="nav-item">
-                <NavLink class="nav-link" href="#">
-                    @if (UserDetails != null)
-                    {
-                        <span>@UserDetails.Name</span>
-                    }
-                </NavLink>
-            </li>
-            
-            <li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                    Hotel Rooms
-                </a>
-                <div class="dropdown-menu" aria-labelledby="navbarDropdown">
-                    <NavLink class="nav-link" href="/hotel-rooms">
-                        Rooms
-                    </NavLink>
-                    <NavLink class="nav-link" href="/hotel-room/create" @onclick="HandleCreateNavClick">
-                        Create
-                    </NavLink>
-                </div>
-            </li>
-            @if (IsLoggedIn && UserDetails != null)
-            {
-                <li class="nav-item">
-                    <NavLink class="nav-link" href="/logout">
-                        Logout
-                    </NavLink>
-
-                </li>
-            }
-            else
-            {
-                <li class="nav-item">
-                    <NavLink class="nav-link" href="/login">
-                        Login
-                    </NavLink>
-
-                </li>
-            }
-
-        </ul>
+<dialog @ref="_drawer" class="drawer" aria-label="Menu">
+    <div class="drawer-head">
+        <p class="sidebar-brand">Hotel Admin</p>
+        <button type="button" class="btn-icon" aria-label="Close menu" autofocus @onclick="CloseAsync">
+            <Icon Name="IconName.Close" />
+        </button>
     </div>
-</nav>
+    @Links
+</dialog>
 
-@functions{
-    public bool IsLoggedIn { get; set; } = false;
-    private UserDTO UserDetails { get; set; } = new UserDTO();
+@code {
+    private const string Script = "./_content/HotelManagementSystem.Components/js/hms.js";
+
+    private ElementReference _drawer;
+    private IJSObjectReference? _module;
+    private bool _open;
+    private bool _loaded;
+    private string? _userName;
 
     protected override async Task OnInitializedAsync()
     {
-        IsLoggedIn = await SessionStorage.GetAsync<bool>("IsLoggedIn");
-        UserDetails = await SessionStorage.GetAsync<UserDTO>("UserDetails");
-        StateHasChanged();
+        Navigation.LocationChanged += OnLocationChanged;
+        await Authentication.Initialize();
+        _userName = Authentication.IsLoggedIn ? Authentication.User?.Name : null;
+        _loaded = true;
     }
 
-    private void HandleCreateNavClick()
+    private RenderFragment Links => @<nav aria-label="Main">
+        <ul class="nav-list">
+            <li><NavLink href="hotel-rooms">Rooms</NavLink></li>
+        </ul>
+        <ul class="nav-list nav-account">
+            @if (_userName is not null)
+            {
+                <li class="nav-user"><Icon Name="IconName.User" /><span>@_userName</span></li>
+                <li><NavLink href="logout">Sign out</NavLink></li>
+            }
+            else if (_loaded)
+            {
+                <li><NavLink href="login">Sign in</NavLink></li>
+            }
+        </ul>
+    </nav>;
+
+    private async Task OpenAsync()
     {
-        NavigationManager.NavigateTo("hotel-room/create", true);
+        try
+        {
+            _module ??= await Js.InvokeAsync<IJSObjectReference>("import", Script);
+            await _module.InvokeVoidAsync("showDialog", _drawer);
+            _open = true;
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is already gone.
+        }
     }
 
+    private async Task CloseAsync()
+    {
+        _open = false;
+        if (_module is null) return;
+        try
+        {
+            await _module.InvokeVoidAsync("closeDialog", _drawer);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is already gone.
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (_open) _ = InvokeAsync(CloseAsync);
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        if (_module is null) return;
+        try
+        {
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is already gone.
+        }
+    }
 }

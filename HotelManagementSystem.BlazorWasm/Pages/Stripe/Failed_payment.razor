@@ -1,13 +1,21 @@
-﻿@page "/failed-payment"
-@using Microsoft.AspNetCore.Authorization
+@page "/failed-payment"
 @attribute [Authorize(Roles = "User,Developer")]
-<div class="row mt-4">
-    <div class="card">
-        <div class="card-header bg-danger">
-            <i class="fa fa-warning"></i> Payment Failed
-        </div>
-        <div class="card-body">
-            <h5 class="card-title">Your payment is not succeed. Please try again.</h5>
-        </div>
-    </div>
+@inject ILocalStorageService LocalStorage
+@using Blazored.LocalStorage
+
+<PageTitle>Payment not completed - Hotel Reservations</PageTitle>
+
+<div class="narrow panel">
+    <h1>Payment not completed</h1>
+    <Banner Tone="Tone.Warning" Text="Your payment did not go through. Please try again." />
+    <p><a class="btn btn-primary" href="hotel/rooms">Back to rooms</a></p>
 </div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await LocalStorage.RemoveItemAsync("OrderDetails");
+        await LocalStorage.RemoveItemAsync("RoomId");
+        await LocalStorage.RemoveItemAsync("InitialRoomBookingInfo");
+    }
+}

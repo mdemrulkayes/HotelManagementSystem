@@ -1,0 +1,22 @@
+<header class="site-header">
+    <div class="site-header-inner">
+        <a class="brand" href="@BrandHref">@Brand</a>
+        <nav aria-label="Main">
+            <Disclosure CssClass="menu">
+                <Summary><Icon Name="IconName.Menu" /><span>@MenuLabel</span></Summary>
+                <ChildContent>
+                    <ul class="menu-list">@ChildContent</ul>
+                </ChildContent>
+            </Disclosure>
+        </nav>
+    </div>
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Brand { get; set; } = "";
+    /// <summary>Relative to the base address; empty is the start page.</summary>
+    [Parameter] public string BrandHref { get; set; } = "";
+    [Parameter] public string MenuLabel { get; set; } = "Menu";
+    /// <summary>The navigation entries, each an li. Under 768px they sit behind the menu button.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

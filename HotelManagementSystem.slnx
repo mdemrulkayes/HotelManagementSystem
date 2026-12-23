@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/HotelManagementSystem.EndToEndTests/HotelManagementSystem.EndToEndTests.csproj" />
+    <Project Path="tests/HotelManagementSystem.IntegrationTests/HotelManagementSystem.IntegrationTests.csproj" />
+    <Project Path="tests/HotelManagementSystem.UnitTests/HotelManagementSystem.UnitTests.csproj" />
+  </Folder>
+  <Project Path="Business/Business.csproj" />
+  <Project Path="Common/Common.csproj" />
+  <Project Path="DataAccess/DataAccess.csproj" />
+  <Project Path="docker-compose.dcproj">
+    <Build />
+  </Project>
+  <Project Path="HotelManagementSystem.Api/HotelManagementSystem.Api.csproj" />
+  <Project Path="HotelManagementSystem.BlazorServer/HotelManagementSystem.BlazorServer.csproj" />
+  <Project Path="HotelManagementSystem.BlazorWasm/HotelManagementSystem.BlazorWasm.csproj" />
+  <Project Path="HotelManagementSystem.Components/HotelManagementSystem.Components.csproj" />
+</Solution>

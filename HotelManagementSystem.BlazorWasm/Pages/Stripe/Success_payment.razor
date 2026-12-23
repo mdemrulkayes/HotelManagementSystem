@@ -1,33 +1,77 @@
-﻿@page "/success-payment"
-@using Microsoft.AspNetCore.Authorization
-@inherits SuccessPaymentBase
+@page "/success-payment"
 @attribute [Authorize(Roles = "User,Developer")]
-<div class="row mt-4">
-    @if (!IsPaymentComplete)
+@inject IHotelRoomService Rooms
+@inject ILocalStorageService LocalStorage
+@using Blazored.LocalStorage
+
+<PageTitle>Your booking - Hotel Reservations</PageTitle>
+
+<div class="narrow panel">
+    @if (_state == State.Checking)
     {
-        <div class="spinner"></div>
+        <h1>Checking your payment</h1>
+        <LoadingState What="your booking">
+            <div class="skeleton skeleton-line"></div>
+        </LoadingState>
+    }
+    else if (_state == State.Booked)
+    {
+        <div role="status">
+            <h1>Your room is booked</h1>
+            <p>Booking @_orderId</p>
+        </div>
+        <p><a class="btn btn-primary" href="hotel/rooms">Back to rooms</a></p>
+    }
+    else if (_state == State.Nothing)
+    {
+        <h1>Booking not found</h1>
+        <p>There's no booking waiting to be confirmed on this device.</p>
+        <p><a class="btn btn-primary" href="hotel/rooms">Back to rooms</a></p>
     }
     else
     {
-        <div class="card">
-            <div class="card-header bg-success">
-                <i class="fa fa-info"></i> Success
-            </div>
-            <div class="card-body">
-                <h5 class="card-title">Your room is successfully booked with order id @OrderId</h5>
-                <div class="form-group">
-                    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
-                    {
-                        <Error ErrorMessage="@ErrorMessage"/>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(SuccessMessage))
-                    {
-                        <Success SuccessMessage="@SuccessMessage"/>
-                    }
-                </div>
-            </div>
-
-        </div>
+        <h1>We couldn't check your booking</h1>
+        <ErrorState Message="@($"Don't pay again. {_error?.Message}")" ReferenceId="@_error?.ReferenceId" OnRetry="ConfirmAsync" />
     }
-
 </div>
+
+@code {
+    private enum State { Checking, Booked, Nothing, Failed }
+
+    private State _state = State.Checking;
+    private ApiException? _error;
+    private int _orderId;
+
+    protected override Task OnInitializedAsync() => ConfirmAsync();
+
+    private async Task ConfirmAsync()
+    {
+        _state = State.Checking;
+        var order = await LocalStorage.GetItemAsync<RoomOrderDTO>("OrderDetails");
+        if (order is null)
+        {
+            _state = State.Nothing;
+            return;
+        }
+
+        var roomId = await LocalStorage.GetItemAsync<int>("RoomId");
+        _orderId = order.Id;
+        try
+        {
+            if (await Rooms.MarkPaymentSuccessful(order) is null) return;
+            if (await Rooms.MarkAsBooked(roomId) is null) return;
+        }
+        catch (ApiException e)
+        {
+            // The stored order stays, so that "Try again" still knows the booking.
+            _error = e;
+            _state = State.Failed;
+            return;
+        }
+
+        await LocalStorage.RemoveItemAsync("OrderDetails");
+        await LocalStorage.RemoveItemAsync("RoomId");
+        await LocalStorage.RemoveItemAsync("InitialRoomBookingInfo");
+        _state = State.Booked;
+    }
+}

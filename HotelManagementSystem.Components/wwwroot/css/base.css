@@ -1,0 +1,635 @@
+/* Shared base styles and shared component styles. Needs tokens.css.
+   <body class="theme-guest"> gets the serif headings; <body class="theme-admin"> the dense admin sizes. */
+
+@font-face {
+    font-family: "Marcellus";
+    src: url("../fonts/marcellus-latin-400-normal.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Source Sans 3";
+    src: url("../fonts/source-sans-3-latin-400-normal.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Source Sans 3";
+    src: url("../fonts/source-sans-3-latin-600-normal.woff2") format("woff2");
+    font-weight: 600;
+    font-display: swap;
+}
+
+.theme-admin {
+    --radius-panel: 4px;
+    --control-height: 36px;
+    --content-max: 96rem;
+    background: var(--admin-bg);
+}
+
+@media (max-width: 639px) {
+    .theme-admin {
+        --control-height: 44px;
+    }
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-padding-top: var(--header-height);
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 var(--text-md)/var(--leading-md) var(--font-body);
+    overflow-wrap: break-word;
+}
+
+h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset {
+    margin: 0;
+}
+
+h1, h2, h3 {
+    font-weight: 600;
+    text-wrap: balance;
+}
+
+h1 { font-size: var(--text-2xl); line-height: var(--leading-2xl); }
+h2 { font-size: var(--text-xl); line-height: var(--leading-xl); }
+h3 { font-size: var(--text-lg); line-height: var(--leading-lg); }
+
+.theme-guest h1, .theme-guest h2 {
+    font-family: var(--font-display);
+    font-weight: 400;
+}
+
+.theme-admin h1 { font-size: var(--text-xl); line-height: var(--leading-xl); }
+
+/* Headings and the main region take focus only by script (FocusOnNavigate, skip link). */
+h1[tabindex="-1"]:focus, main[tabindex="-1"]:focus {
+    outline: none;
+}
+
+p {
+    max-width: 68ch;
+}
+
+img, svg {
+    max-width: 100%;
+}
+
+a {
+    color: var(--primary);
+    text-underline-offset: 0.18em;
+}
+
+a:hover {
+    color: var(--primary-strong);
+}
+
+:focus-visible {
+    outline: 3px solid var(--brass);
+    outline-offset: 2px;
+}
+
+/* The calendar button inside a date input takes focus without the input matching :focus-visible. */
+input[type="date"]:focus-within {
+    outline: 3px solid var(--brass);
+    outline-offset: 2px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.skip-link {
+    position: absolute;
+    left: var(--space-3);
+    top: -10rem;
+    z-index: 30;
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+}
+
+.skip-link:focus {
+    top: var(--space-3);
+}
+
+.icon {
+    flex: none;
+    vertical-align: middle;
+}
+
+/* Buttons */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: var(--space-2) var(--space-5);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    font: 600 var(--text-md)/var(--leading-md) var(--font-body);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) ease-out;
+}
+
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-strong); color: #fff; }
+.btn-secondary { background: var(--surface); border-color: var(--border-control); color: var(--ink); }
+.btn-secondary:hover { background: var(--neutral-bg); color: var(--ink); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover { background: #86191F; color: #fff; }
+
+.btn-link {
+    min-height: 24px;
+    padding: 0 var(--space-1);
+    background: none;
+    color: var(--primary);
+    text-decoration: underline;
+}
+
+.btn-block {
+    display: flex;
+    width: 100%;
+}
+
+.btn:disabled, .btn[aria-disabled="true"] {
+    background: var(--neutral-bg);
+    border-color: var(--neutral-bg);
+    color: var(--ink-muted);
+    cursor: not-allowed;
+}
+
+.btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--control-height);
+    min-height: var(--control-height);
+    padding: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    color: inherit;
+    cursor: pointer;
+}
+
+.btn-icon:hover {
+    background: var(--neutral-bg);
+}
+
+/* Fields */
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.field-label {
+    font-weight: 600;
+}
+
+.field-optional {
+    margin-left: var(--space-1);
+}
+
+.field-optional, .field-hint {
+    color: var(--ink-muted);
+    font-weight: 400;
+}
+
+.field-hint, .field-error {
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+}
+
+.field-error {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-1);
+    color: var(--danger);
+}
+
+input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-height);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    color: var(--ink);
+    font: 400 var(--text-md)/var(--leading-md) var(--font-body);
+}
+
+input:not([type="checkbox"], [type="radio"]):hover, select:hover, textarea:hover {
+    border-color: var(--ink);
+}
+
+input:disabled, select:disabled, textarea:disabled, input:read-only:not([type="checkbox"], [type="radio"], [type="file"]) {
+    background: var(--neutral-bg);
+    color: var(--ink-muted);
+}
+
+input:not([type="checkbox"], [type="radio"])[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
+    border: 2px solid var(--danger);
+}
+
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+/* Surfaces */
+.panel {
+    padding: var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+}
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
+}
+
+.page-lede {
+    margin-top: var(--space-2);
+    color: var(--ink-muted);
+}
+
+.page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+/* Banner */
+.banner {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    margin-block: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid currentColor;
+    border-radius: var(--radius-panel);
+}
+
+.banner > .icon {
+    margin-top: 2px;
+}
+
+.banner-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    color: var(--ink);
+}
+
+.banner-title {
+    font-weight: 600;
+}
+
+.banner-reference {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+}
+
+.banner-reference code {
+    overflow-wrap: anywhere;
+}
+
+.banner-action:not(:empty) {
+    margin-top: var(--space-2);
+}
+
+.banner-info { background: var(--info-bg); color: var(--info); }
+.banner-success { background: var(--success-bg); color: var(--success); }
+.banner-warning { background: var(--warning-bg); color: var(--warning); }
+.banner-danger { background: var(--danger-bg); color: var(--danger); }
+
+.badge {
+    display: inline-block;
+    padding: var(--space-1) var(--space-2);
+    background: var(--neutral-bg);
+    border-radius: var(--radius-control);
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: var(--leading-sm);
+}
+
+/* Dialog */
+.dialog {
+    width: min(30rem, calc(100vw - 2rem));
+    padding: var(--space-5);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-dialog);
+    color: var(--ink);
+}
+
+.dialog::backdrop {
+    background: var(--backdrop);
+}
+
+.dialog-body {
+    margin-top: var(--space-3);
+}
+
+.dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+}
+
+/* Header and disclosure */
+.site-header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.site-header-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: var(--space-4);
+    max-width: var(--content-max);
+    min-height: var(--header-height);
+    margin-inline: auto;
+    padding-inline: var(--space-4);
+}
+
+.brand {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control-height);
+    color: var(--ink);
+    font-size: var(--text-lg);
+    text-decoration: none;
+}
+
+.theme-guest .brand {
+    font-family: var(--font-display);
+}
+
+.disclosure {
+    position: relative;
+}
+
+.disclosure-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding: var(--space-2) var(--space-3);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    color: var(--ink);
+    font: 600 var(--text-md)/var(--leading-md) var(--font-body);
+    cursor: pointer;
+}
+
+.disclosure-button:hover {
+    background: var(--neutral-bg);
+}
+
+.menu-list {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.menu-list a:not(.btn), .menu-list .menu-link {
+    display: flex;
+    align-items: center;
+    min-height: var(--control-height);
+    padding-inline: var(--space-3);
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.menu-list a:not(.btn):hover, .menu-list .menu-link:hover {
+    background: var(--neutral-bg);
+}
+
+.menu-list a.active {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.4em;
+}
+
+@media (min-width: 768px) {
+    .menu > .disclosure-button {
+        display: none;
+    }
+
+    .menu > .disclosure-panel[hidden] {
+        display: block !important;
+    }
+
+    .menu-list {
+        align-items: center;
+        gap: var(--space-2);
+    }
+}
+
+@media (max-width: 767px) {
+    .site-header nav {
+        display: contents;
+    }
+
+    .menu {
+        display: contents;
+    }
+
+    .menu > .disclosure-panel {
+        flex-basis: 100%;
+        padding-bottom: var(--space-3);
+        border-top: 1px solid var(--border);
+    }
+
+    .menu-list {
+        flex-direction: column;
+    }
+}
+
+/* States */
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding-block: var(--space-6);
+}
+
+.loading-state {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+}
+
+.loading-state > [aria-busy] {
+    align-self: stretch;
+}
+
+.skeleton {
+    background: var(--neutral-bg);
+    border-radius: var(--radius-control);
+    animation: skeleton-pulse 1.4s ease-in-out infinite alternate;
+}
+
+.skeleton-title { width: 40%; height: 2rem; margin-bottom: var(--space-4); }
+.skeleton-line { width: 70%; height: 1rem; margin-bottom: var(--space-3); }
+
+@keyframes skeleton-pulse {
+    to { opacity: .55; }
+}
+
+/* Arch frame, room photos and the missing-photo doorway */
+.arch {
+    width: 100%;
+    overflow: hidden;
+    background: var(--neutral-bg);
+}
+
+.arch-card {
+    aspect-ratio: 4 / 5;
+    /* A round top that keeps the small bottom corners (999px radii would shrink them away). */
+    border-radius: 50% 50% 8px 8px / 40% 40% 8px 8px;
+}
+
+.arch-detail {
+    aspect-ratio: 4 / 3;
+    border-radius: 50% 50% 8px 8px / 30% 30% 8px 8px;
+}
+
+.arch img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.no-photo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    height: 100%;
+    padding: var(--space-3);
+    font-family: var(--font-display);
+    text-align: center;
+}
+
+.no-photo svg {
+    width: 40%;
+    max-width: 7rem;
+}
+
+.gallery-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.gallery-thumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    padding: 0;
+    list-style: none;
+}
+
+.gallery-thumbs button {
+    width: 4.5rem;
+    height: 3.5rem;
+    padding: 2px;
+    background: var(--surface);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+}
+
+.gallery-thumbs button[aria-current] {
+    border: 3px solid var(--primary);
+    padding: 0;
+}
+
+.gallery-thumbs img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* A disclosure used inside the header's list, for example the account menu. */
+@media (min-width: 768px) {
+    .menu-list .disclosure-panel {
+        position: absolute;
+        right: 0;
+        z-index: 20;
+        min-width: 12rem;
+        padding: var(--space-2);
+        background: var(--surface);
+        border: 1px solid var(--border-control);
+        border-radius: var(--radius-panel);
+    }
+}

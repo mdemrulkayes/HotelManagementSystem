@@ -1,43 +1,15 @@
-﻿@page "/logout"
-@using Microsoft.AspNetCore.Authorization
-@using Common
-@inject IAuthenticationService AuthenticationService;
-@inject NavigationManager NavigationManager;
-@inject IJSRuntime JsRuntime;
+@page "/logout"
+@inject IAuthenticationService Authentication
+@inject NavigationManager Navigation
 
-@attribute [Authorize(Roles = "User,Developer")]
+<PageTitle>Signing out - Hotel Reservations</PageTitle>
 
-<div class="row mt-4">
-    <h3>logging out..</h3>
-</div>
+<h1>Signing out...</h1>
 
-@functions
-{
-    private static Action Action;
+@code {
     protected override async Task OnInitializedAsync()
     {
-        Action = async () =>
-        {
-            await LogoutProcess();
-        };
-
-        var userDetails = AuthenticationService.User;
-        if (userDetails.UserType == UserType.FbUser)
-        {
-            await JsRuntime.InvokeVoidAsync("fbLogout");
-        }
-        await LogoutProcess();
-    }
-
-    private async Task LogoutProcess()
-    {
-        await AuthenticationService.Logout();
-        NavigationManager.NavigateTo("login");
-    }
-
-    [JSInvokable("FbLogOutCallback")]
-    public static void FbLogOutCallback()
-    {
-        Action.Invoke();
+        await Authentication.Logout();
+        Navigation.NavigateTo("login", replace: true);
     }
 }

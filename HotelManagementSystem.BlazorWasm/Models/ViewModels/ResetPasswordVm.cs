@@ -1,17 +1,13 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
-namespace HotelManagementSystem.BlazorWasm.Models.ViewModels
+namespace HotelManagementSystem.BlazorWasm.Models.ViewModels;
+
+public class ResetPasswordVm
 {
-    public class ResetPasswordVm
-    {
-        [Required]
-        public string Token { get; set; }
-        [Required]
-        public string UserId { get; set; }
-        [Required(ErrorMessage = "New password is required")]
-        public string NewPassword { get; set; }
-        [Required(ErrorMessage = "Confirm new Password is required.")]
-        [CompareProperty("NewPassword", ErrorMessage = "New Password & Confirm Password must be same.")]
-        public string ConfirmNewPassword { get; set; }
-    }
+    [Required(ErrorMessage = "New password is required.")]
+    public string NewPassword { get; set; } = "";
+
+    [Required(ErrorMessage = "Confirm the new password.")]
+    [Compare(nameof(NewPassword), ErrorMessage = "The two passwords must match.")]
+    public string ConfirmNewPassword { get; set; } = "";
 }

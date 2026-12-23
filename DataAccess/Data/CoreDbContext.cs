@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using DataAccess.Configurations;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,10 +17,17 @@ namespace DataAccess.Data
             //populate Identity tables
             builder.Entity<ApplicationUser>().ToTable("Users");
             builder.Entity<IdentityRole>().ToTable("Role");
+
+            // SQL Server default, stated so that EF does not warn. No schema change.
+            builder.Entity<HotelRoom>().Property(x => x.RegularRate).HasPrecision(18, 2);
+            builder.Entity<HotelRoom>().Property(x => x.SqrFt).HasPrecision(18, 2);
+
+            builder.ApplyConfiguration(new UpgradeRunConfiguration());
         }
 
-        public DbSet<HotelRoom> HotelRooms { get; set; }
-        public DbSet<HotelRoomImage> HotelRoomImages { get; set; }
-        public DbSet<RoomOrderDetails> RoomOrderDetails { get; set; }
+        public DbSet<HotelRoom> HotelRooms { get; set; } = null!;
+        public DbSet<HotelRoomImage> HotelRoomImages { get; set; } = null!;
+        public DbSet<RoomOrderDetails> RoomOrderDetails { get; set; } = null!;
+        public DbSet<UpgradeRun> UpgradeRuns { get; set; } = null!;
     }
 }

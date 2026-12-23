@@ -1,0 +1,62 @@
+/* Design tokens (ux.md section 2). Light theme only. */
+:root {
+    color-scheme: light;
+
+    --ink: #17303A;
+    --ink-muted: #4A5F66;
+    --paper: #F3F6F4;
+    --admin-bg: #F5F7F8;
+    --surface: #FFFFFF;
+    --primary: #0F5C63;
+    --primary-strong: #0A474D;
+    --brass: #7A5200;
+    --brass-light: #E4BC63;
+    --on-ink: #DCE5E7;
+    --border-control: #6F868C;
+    --border: #D5DEDC;
+    --neutral-bg: #EAEFEE;
+    --success: #1E6B3A;
+    --success-bg: #E8F3EC;
+    --warning: #7A4E00;
+    --warning-bg: #FFF4D6;
+    --danger: #A4262C;
+    --danger-bg: #FBEDEC;
+    --info: #22558C;
+    --info-bg: #E9F1FA;
+
+    --font-display: "Marcellus", Georgia, serif;
+    --font-body: "Source Sans 3", system-ui, sans-serif;
+
+    --text-sm: 0.875rem;
+    --leading-sm: 1.25rem;
+    --text-md: 1rem;
+    --leading-md: 1.5rem;
+    --text-lg: 1.25rem;
+    --leading-lg: 1.75rem;
+    --text-xl: 1.625rem;
+    --leading-xl: 2rem;
+    --text-2xl: clamp(2rem, 1.4rem + 2.5vw, 3.25rem);
+    --leading-2xl: 1.1;
+
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --space-7: 3rem;
+    --space-8: 4rem;
+
+    --radius-control: 4px;
+    --radius-panel: 8px;
+
+    --control-height: 44px;
+    --header-height: 4rem;
+    --content-max: 72rem;
+
+    --shadow-dialog: 0 12px 32px rgb(23 48 58 / .25);
+    --backdrop: rgb(23 48 58 / .6);
+
+    --motion-fast: 120ms;
+    --motion-med: 200ms;
+}

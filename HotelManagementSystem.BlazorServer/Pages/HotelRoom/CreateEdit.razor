@@ -1,100 +1,88 @@
-﻿@page "/hotel-room/create"
+@page "/hotel-room/create"
 @page "/hotel-room/edit/{Id:int}"
-
 @inherits CreateEditBase
 
-<div class="row mt-4 mb-5">
-    <div class="col-md-12">
-        <div class="card">
-            <div class="card-body">
-                <h5 class="card-title">@Title Hotel Room</h5>
-                <EditForm Model="HotelRoomModel" OnValidSubmit="HandleHotelRoomCreate">
-                    <div class="form-group">
-                        <DataAnnotationsValidator />
-                        <ValidationSummary />
-                    </div>
-                    <div class="form-group">
-                        @*@if (!string.IsNullOrWhiteSpace(ErrorMessage))
-                            {
-                                <Error ErrorMessage="@ErrorMessage" />
-                                <ToasterMessage ToasterType="Error" ToasterHeading="Error Occured" ToasterMessage="@ErrorMessage"></ToasterMessage>
-                            }
-                            @if (!string.IsNullOrWhiteSpace(SuccessMessage))
-                            {
-                                <Success SuccessMessage="@SuccessMessage" />
-                                <ToasterMessage ToasterType="Success" ToasterHeading="Success" ToasterMessage="@SuccessMessage"></ToasterMessage>
-                            }*@
+<PageTitle>@Heading - Hotel Admin</PageTitle>
+<PageHeader Title="@Heading" />
 
-                    </div>
-                    <div class="form-group">
-                        <label>Name</label>
-                        <InputText @bind-Value="HotelRoomModel.Name" class="form-control"></InputText>
-                        <ValidationMessage For="() => HotelRoomModel.Name"></ValidationMessage>
-                    </div>
-                    <div class="form-group">
-                        <label>Occupancy</label>
-                        <InputNumber @bind-Value="HotelRoomModel.Occupancy" class="form-control"></InputNumber>
-                        <ValidationMessage For="() => HotelRoomModel.Occupancy"></ValidationMessage>
-                    </div>
-                    <div class="form-group">
-                        <label>Regular Rate</label>
-                        <InputNumber @bind-Value="HotelRoomModel.RegularRate" class="form-control"></InputNumber>
-                        <ValidationMessage For="() => HotelRoomModel.RegularRate"></ValidationMessage>
-                    </div>
-                    <div class="form-group">
-                        <label>Size (SrqFt.)</label>
-                        <InputNumber @bind-Value="HotelRoomModel.SqrFt" class="form-control"></InputNumber>
-                        <ValidationMessage For="() => HotelRoomModel.SqrFt"></ValidationMessage>
-                    </div>
-                    <div class="form-group">
-                        <label>Details</label>
-                        <InputTextArea @bind-Value="HotelRoomModel.Details" class="form-control"></InputTextArea>
-                        <ValidationMessage For="() => HotelRoomModel.Details"></ValidationMessage>
-                    </div>
-                    <div class="form-group">
-                        <label>Select Images</label>
-                        <br />
-                        <InputFile OnChange="HandleImageUpload" multiple></InputFile>
-                        <div class="row">
-
-                            @if (IsImageUploadProcessStart)
-                            {
-                            <div class="col-md-12">
-                                <span><i class="fa fa-spin fa-spinner"></i> @ImageProcessMessage</span>
-                            </div>
-                                
-                            }
-                            @if (HotelRoomModel.ImageUrls != null && HotelRoomModel.ImageUrls.Count > 0)
-                            {
-                                int serial = 1;
-                                foreach (var roomImage in HotelRoomModel.ImageUrls)
-                                {
-                                    <div class="col-md-2 mt-3">
-                                        <div class="room-image" style="background: url('@roomImage') 50% 50%;">
-                                            <span class="room-image-title">@serial</span>
-                                        </div>
-                                        <button type="button" class="btn btn-outline-danger btn-block mt-4" @onclick="() => DeletePhoto(roomImage)">Delete Photo</button>
-                                    </div>
-                                    serial++;
-                                }
-                            }
-
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        @if (IsProcessingStart)
-                        {
-                            <button class="btn btn-primary" disabled="disabled" type="button"><i class="fa fa-spin fa-spinner"></i> Processing..</button>
-                        }
-                        else
-                        {
-                            <button class="btn btn-primary" disabled="@(!IsImageUploaded)"> @Title Room </button>
-                        }
-                    </div>
-                </EditForm>
-            </div>
+@if (IsNotFound)
+{
+    <EmptyState Title="This room can't be edited" Text="It does not exist, was deleted, or is inactive.">
+        <a class="btn btn-secondary" href="hotel-rooms">Back to rooms</a>
+    </EmptyState>
+}
+else if (LoadReferenceId is not null)
+{
+    <ErrorState Message="@Failures.Text" ReferenceId="@LoadReferenceId" OnRetry="LoadAsync" />
+}
+else if (Model is null)
+{
+    <LoadingState What="the room" />
+}
+else
+{
+    <EditForm Model="Model" OnValidSubmit="SaveAsync" class="form panel room-form">
+        <DataAnnotationsValidator />
+        @if (ErrorMessage is not null)
+        {
+            <Banner Tone="Tone.Danger" Text="@ErrorMessage" ReferenceId="@ReferenceId" />
+        }
+        <Field Label="Name" For="() => Model.Name" Context="field">
+            <TextInput @bind-Value="Model.Name" @attributes="field.Attributes" />
+        </Field>
+        <div class="field-row">
+            <Field Label="Occupancy" For="() => Model.Occupancy" Context="field">
+                <InputNumber @bind-Value="Model.Occupancy" @attributes="field.Attributes" />
+            </Field>
+            <Field Label="Regular rate (USD)" For="() => Model.RegularRate" Context="field">
+                <InputNumber @bind-Value="Model.RegularRate" @attributes="field.Attributes" step="any" />
+            </Field>
+            <Field Label="Size (sq ft)" For="() => Model.SqrFt" Context="field">
+                <InputNumber @bind-Value="Model.SqrFt" @attributes="field.Attributes" step="any" />
+            </Field>
         </div>
-    </div>
+        <Field Label="Details" For="() => Model.Details" Context="field">
+            <InputTextArea @bind-Value="Model.Details" @attributes="field.Attributes" rows="5" />
+        </Field>
 
-</div>
+        <fieldset class="photos">
+            <legend class="field-label">Photos</legend>
+            <Field Label="Add photos" Hint="JPEG or PNG, up to 5 MB each. At least one photo is needed." Context="field">
+                <InputFile OnChange="HandleImageUploadAsync" @attributes="field.Attributes" multiple
+                           accept=".jpg,.jpeg,.png" disabled="@(IsUploading || IsSaving)" />
+            </Field>
+            <p role="status">@(IsUploading ? "Uploading photos..." : "")</p>
+            @if (UploadErrors.Count > 0)
+            {
+                <Banner Tone="Tone.Danger" Title="Some photos were not added" ReferenceId="@UploadReferenceId">
+                    @foreach (var error in UploadErrors)
+                    {
+                        <p>@error</p>
+                    }
+                </Banner>
+            }
+            @if (Photos.Count > 0)
+            {
+                <ul class="photo-list">
+                    @for (var i = 0; i < Photos.Count; i++)
+                    {
+                        var url = Photos[i];
+                        var number = i + 1;
+                        <li @key="url">
+                            <RoomImage Src="@url" RoomName="@Model.Name" Alt="@($"Room photo {number}")" />
+                            <Button Variant="ButtonVariant.Secondary" Block Disabled="IsSaving" OnClick="_ => DeletePhoto(url)">
+                                Delete photo @number
+                            </Button>
+                        </li>
+                    }
+                </ul>
+            }
+        </fieldset>
+
+        <div class="form-actions">
+            <Button Type="submit" Label="@(IsNew ? "Create room" : "Update room")" Busy="IsSaving" BusyLabel="Saving..."
+                    Disabled="@(Photos.Count == 0 || IsUploading)" />
+            <a class="btn btn-secondary" href="hotel-rooms">Cancel</a>
+        </div>
+    </EditForm>
+}

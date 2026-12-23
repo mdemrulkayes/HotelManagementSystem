@@ -1,59 +1,44 @@
-﻿using System;
 using System.Threading.Tasks;
-using System.Web;
-using Business.DataModels;
+using Common.Contracts.Accounts;
 using HotelManagementSystem.BlazorServer.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.WebUtilities;
 
-namespace HotelManagementSystem.BlazorServer.Pages.Authentication
+namespace HotelManagementSystem.BlazorServer.Pages.Authentication;
+
+public class ConfirmEmailBase : ComponentBase
 {
-    public class ConfirmEmailBase : ComponentBase
+    [Inject]
+    public IAuthenticationService AuthenticationService { get; set; } = default!;
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    protected string? ErrorMessage { get; private set; }
+    protected string? ReferenceId { get; private set; }
+    protected string? SuccessMessage { get; private set; }
+
+    protected override async Task OnInitializedAsync()
     {
-        [Inject]
-        public IAuthenticationService AuthenticationService { get; set; }
-        [Inject]
-        public NavigationManager NavigationManager { get; set; }
+        var query = QueryHelpers.ParseQuery(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).Query);
+        query.TryGetValue("userId", out var userId);
+        query.TryGetValue("code", out var code);
 
-        public string ErrorMessage { get; set; }
-        public string SuccessMessage { get; set; }
-        public ConfirmEmailDTO ConfirmEmailDto = new ConfirmEmailDTO();
-        public string UserId { get; set; }
-        public string Code { get; set; }
-
-        protected override async Task OnInitializedAsync()
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(code))
         {
-            ErrorMessage = "";
-            SuccessMessage = "";
-            var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
-            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("userId", out var userId))
-            {
-                UserId = userId;
-            }
-
-            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("code", out var code))
-            {
-                Code = HttpUtility.UrlEncode(code);
-            }
-
-            if (string.IsNullOrWhiteSpace(UserId) || string.IsNullOrWhiteSpace(Code))
-            {
-                NavigationManager.NavigateTo("/login");
-                return;
-            }
-
-            try
-            {
-                ConfirmEmailDto.Code = HttpUtility.UrlDecode(Code);
-                ConfirmEmailDto.UserId = UserId;
-                var result = await AuthenticationService.ConfirmEmail(ConfirmEmailDto);
-                SuccessMessage = result.SuccessMessage;
-            }
-            catch (Exception e)
-            {
-                ErrorMessage = e.Message;
-            }
+            NavigationManager.NavigateTo("/login");
+            return;
         }
 
+        try
+        {
+            var result = await AuthenticationService.ConfirmEmail(
+                new ConfirmEmailDTO { UserId = userId.ToString(), Code = code.ToString() });
+            SuccessMessage = result.SuccessMessage;
+        }
+        catch (AccountException e)
+        {
+            ErrorMessage = e.Message;
+            ReferenceId = e.ReferenceId;
+        }
     }
 }

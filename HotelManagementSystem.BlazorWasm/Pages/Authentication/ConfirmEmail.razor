@@ -1,25 +1,56 @@
-﻿@page "/confirm-email"
-@layout AuthenticationLayout
-@inherits ConfirmEmailBase
+@page "/confirm-email"
+@inject IAuthenticationService Authentication
+@inject NavigationManager Navigation
 
+<PageTitle>Confirm email - Hotel Reservations</PageTitle>
 
-<div class="row">
-    <div class="offset-3 col-md-6">
-        <div class="card">
-            <div class="card-body">
-                @*<h5 class="card-title" style="font-weight:bold; color:purple">Email Confirmation Successful</h5>*@
-                <div class="form-group">
-                    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
-                    {
-                        <Error ErrorMessage="@ErrorMessage" />
-                    }
-                    @if (!string.IsNullOrWhiteSpace(SuccessMessage))
-                    {
-                        <Success SuccessMessage="@SuccessMessage" />
-                        <NavLink href="login">Login</NavLink>
-                    }
-                </div>
-            </div>
-        </div>
+<div class="narrow">
+    <PageHeader Title="Confirm your email" />
+    <div class="panel">
+        @if (_error is not null)
+        {
+            <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" OnRetry="ConfirmAsync" />
+        }
+        else if (_success is null)
+        {
+            <LoadingState What="your confirmation" />
+        }
+        else
+        {
+            <Banner Tone="Tone.Success" Text="@_success" />
+        }
+        <p><a href="login">Go to sign in</a></p>
     </div>
 </div>
+
+@code {
+    private ApiException? _error;
+    private string? _success;
+
+    [SupplyParameterFromQuery(Name = "userId")] public string? UserId { get; set; }
+    [SupplyParameterFromQuery(Name = "code")] public string? Code { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(UserId) || string.IsNullOrWhiteSpace(Code))
+        {
+            Navigation.NavigateTo("login", replace: true);
+            return;
+        }
+
+        await ConfirmAsync();
+    }
+
+    private async Task ConfirmAsync()
+    {
+        _error = null;
+        try
+        {
+            _success = (await Authentication.ConfirmEmail(new ConfirmEmailDTO { UserId = UserId!, Code = Code! })).SuccessMessage;
+        }
+        catch (ApiException e)
+        {
+            _error = e;
+        }
+    }
+}

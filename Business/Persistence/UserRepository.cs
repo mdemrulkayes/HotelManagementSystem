@@ -1,9 +1,9 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using AutoMapper;
+using Business.Accounts;
 using Business.Core;
-using Business.DataModels;
+using Common.Contracts.Accounts;
 using DataAccess.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -13,36 +13,34 @@ namespace Business.Persistence
     public class UserRepository: IUserRepository
     {
         private readonly UserManager<ApplicationUser> _userManager;
-        private readonly IMapper _mapper;
 
-        public UserRepository(UserManager<ApplicationUser> userManager, IMapper mapper)
+        public UserRepository(UserManager<ApplicationUser> userManager)
         {
             _userManager = userManager;
-            _mapper = mapper;
         }
 
-        public async Task<UserDTO> GetUserAsync(string userId)
+        public async Task<UserDTO?> GetUserAsync(string userId)
         {
             var result = await _userManager.Users.FirstOrDefaultAsync(x => !x.IsDeleted && x.Id == userId);
-            return _mapper.Map<ApplicationUser, UserDTO>(result);
+            return result?.ToDto();
         }
 
-        public async Task<UserDTO> GetUserByNameAsync(string userName)
+        public async Task<UserDTO?> GetUserByNameAsync(string userName)
         {
-            var result = await _userManager.Users.FirstOrDefaultAsync(x => !x.IsDeleted && x.UserName.ToUpper() == userName.ToUpper());
-            return _mapper.Map<ApplicationUser, UserDTO>(result);
+            var result = await _userManager.Users.FirstOrDefaultAsync(x => !x.IsDeleted && x.UserName!.ToUpper() == userName.ToUpper());
+            return result?.ToDto();
         }
 
         public async Task<IEnumerable<UserDTO>> GetUsersAsync()
         {
             var allUsers = await _userManager.Users.Where(x => !x.IsDeleted)
                 .ToListAsync();
-            return _mapper.Map<IEnumerable<ApplicationUser>, IEnumerable<UserDTO>>(allUsers);
+            return allUsers.Select(x => x.ToDto()).ToList();
         }
 
         public async Task<IdentityResult> CreateUser(UserRequestDTO user)
         {
-            var mappedUser = _mapper.Map<UserRequestDTO, ApplicationUser>(user);
+            var mappedUser = user.ToNewUser();
             //mappedUser.EmailConfirmed = true;
             mappedUser.PhoneNumberConfirmed = true;
             mappedUser.IsDeleted = false;
@@ -58,9 +56,9 @@ namespace Business.Persistence
             var result = new IdentityResult();
             if (userDetails != null)
             {
-                var updatedUser = _mapper.Map<UserDTO, ApplicationUser>(user, userDetails);
+                user.ApplyTo(userDetails);
 
-                result = await _userManager.UpdateAsync(updatedUser);
+                result = await _userManager.UpdateAsync(userDetails);
             }
             return result;
 

@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 using Business.Core;
 using DataAccess.Data;
 
@@ -21,7 +21,7 @@ namespace Business.Persistence
             return result.Entity;
         }
 
-        public async Task<RoomOrderDetails> MarkAsPaymentSuccessful(int id)
+        public async Task<RoomOrderDetails?> MarkAsPaymentSuccessful(int id)
         {
             var data = await _context.RoomOrderDetails.FindAsync(id);
             if (data ==null)

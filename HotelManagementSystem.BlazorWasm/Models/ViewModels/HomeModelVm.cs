@@ -1,11 +1,17 @@
-﻿using System;
+namespace HotelManagementSystem.BlazorWasm.Models.ViewModels;
 
-namespace HotelManagementSystem.BlazorWasm.Models.ViewModels
+/// <summary>The stay the guest chose, kept in local storage between pages.</summary>
+public class HomeModelVm
 {
-    public class HomeModelVm
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public double TotalDay { get; set; }
+
+    public int Nights => Math.Max(0, (EndDate.Date - StartDate.Date).Days);
+
+    public static HomeModelVm Tonight(TimeProvider clock)
     {
-        public DateTime StartDate { get; set; } = DateTime.UtcNow;
-        public DateTime EndDate { get; set; } = DateTime.UtcNow.AddDays(1);
-        public double TotalDay { get; set; }
+        var today = clock.GetLocalNow().Date;
+        return new HomeModelVm { StartDate = today, EndDate = today.AddDays(1), TotalDay = 1 };
     }
 }

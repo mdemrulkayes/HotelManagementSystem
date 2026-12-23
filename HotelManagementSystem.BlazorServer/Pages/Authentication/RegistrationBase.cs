@@ -1,54 +1,46 @@
-﻿using Business.DataModels;
-using Microsoft.AspNetCore.Components;
-using System;
 using System.Threading.Tasks;
+using Common.Contracts.Accounts;
 using HotelManagementSystem.BlazorServer.Models.ViewModels;
 using HotelManagementSystem.BlazorServer.Services;
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Components;
 
-namespace HotelManagementSystem.BlazorServer.Pages.Authentication
+namespace HotelManagementSystem.BlazorServer.Pages.Authentication;
+
+public class RegistrationBase : ComponentBase
 {
-    public class RegistrationBase : ComponentBase
+    [Inject]
+    public IAuthenticationService AuthenticationService { get; set; } = default!;
+
+    protected UserRegistrationVm Model { get; private set; } = new();
+    protected bool IsProcessStart { get; private set; }
+    protected string? ErrorMessage { get; private set; }
+    protected string? ReferenceId { get; private set; }
+    protected string? SuccessMessage { get; private set; }
+
+    protected async Task HandleRegistrationAsync()
     {
-        [Inject]
-        public IAuthenticationService AuthenticationService { get; set; }
-
-        public UserRequestDTO userRequestDTO = new UserRequestDTO();
-        public UserRegistrationVm UserRegistrationVm = new UserRegistrationVm();
-        public string ErrorMessage { get; set; }
-        public string SuccessMessage { get; set; }
-        public bool IsProcessStart { get; set; } = false;
-
-        public async Task HandelRegistration()
+        if (IsProcessStart) return;
+        IsProcessStart = true;
+        ErrorMessage = ReferenceId = SuccessMessage = null;
+        try
         {
-            IsProcessStart = true;
-            ErrorMessage = string.Empty;
-            SuccessMessage = string.Empty;
-            try
+            var result = await AuthenticationService.SignUp(new UserRequestDTO
             {
-                userRequestDTO = new UserRequestDTO()
-                {
-                    Name = UserRegistrationVm.Name,
-                    Email = UserRegistrationVm.Email,
-                    PhoneNo = UserRegistrationVm.PhoneNo,
-                    Password = UserRegistrationVm.Password,
-                    ConfirmPassword = UserRegistrationVm.ConfirmPassword,
-                    UserRole = UserRegistrationVm.UserRole
-                };
-                var result = await AuthenticationService.SignUp(userRequestDTO);
-                if (result.StatusCode == StatusCodes.Status200OK)
-                {
-                    SuccessMessage = result.SuccessMessage;
-                }
-            }
-            catch (Exception e)
-            {
-                ErrorMessage = e.Message;
-            }
-
-            IsProcessStart = false;
-            UserRegistrationVm = new UserRegistrationVm();
-
+                Name = Model.Name,
+                Email = Model.Email,
+                PhoneNo = Model.PhoneNo,
+                Password = Model.Password,
+                ConfirmPassword = Model.ConfirmPassword,
+                UserRole = Model.UserRole
+            });
+            SuccessMessage = result.SuccessMessage;
+            Model = new UserRegistrationVm();
         }
+        catch (AccountException e)
+        {
+            ErrorMessage = e.Message;
+            ReferenceId = e.ReferenceId;
+        }
+        IsProcessStart = false;
     }
 }

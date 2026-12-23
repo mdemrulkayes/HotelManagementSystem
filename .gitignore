@@ -348,3 +348,14 @@ MigrationBackup/
 
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
+
+# Local secrets and settings (only the *.example files are committed)
+.env
+.env.*
+!.env.example
+config/*.env
+
+# Uploaded room images and local tooling output
+HotelManagementSystem.BlazorServer/wwwroot/RoomImages/
+.playwright-mcp/
+TestResults/
