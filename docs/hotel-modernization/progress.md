@@ -2,7 +2,7 @@
 
 Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check `git status`, build and test.
 
-**Now:** delivery slice 2 (identity), build; the hands-on test of slice 1 is still running. Branch `feature/hotel-modernization`. Slice 1 is committed locally (`fad88fd`); nothing is pushed.
+**Now:** delivery slice 2 (identity), build; slice 1 is tested by hand. Branch `feature/hotel-modernization`. Slice 1 is committed locally (`fad88fd`); nothing is pushed.
 
 ## Slice 1 tasks
 
@@ -16,17 +16,17 @@ Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check
 | 1.6 Docker, start script, CI | Done locally | Engineer; GitHub Actions itself has never run |
 | 1.7 Automated tests | Done; the 2 bugs they found are fixed | Lead: 192 passed, 0 failed, 14 skipped of 206 |
 | Security and code review | Done, 8 findings, 6 fixed | Lead: tests; nginx log checked in a container |
-| Hands-on test, `test-plan.md`, first Stripe sandbox checkout | Running (uses the `hms` stack, ports 5101 to 5103) | |
+| Hands-on test, `test-plan.md`, first Stripe sandbox checkout | Done: no critical or high bugs, 1 medium (fixed), 4 low; Stripe paid and cancelled checkouts passed | Tester, on the running stack |
 
 ## Slice 2 tasks
 
 | Task | State | Files being edited |
 |---|---|---|
-| 2.0 ArchUnitNET and architecture test; 2.1 account contracts and logic | Running (API engineer) | `Common`, `Business`, `Api/Controllers`, `UnitTests/{Business,Architecture}` |
+| 2.0 ArchUnitNET and architecture test; 2.1 account contracts and logic | Built, code reviewed by the lead. Not committed: shares files with 2.3, so both are committed together | |
 | 2.2 Identity schema and upgrade step | Done. Lead: 153 of 153 unit tests on this task alone, incl. SQL Server; the integration test `SetupTests.M6_04` must be updated (2.7) | |
 | 2.3 Token checks, admin and guest sign-in | Running (platform engineer) | `Program.cs` of all three apps, their auth code and settings, `Directory.Packages.props` |
 | 2.4 Guest pages, 2.5 admin pages | Wait for 2.3 | |
-| 2.6 Realm, Google, provider guide | Waits for the hands-on test, which uses the stack | |
+| 2.6 Realm, Google, provider guide | Running (devops engineer) | `infra`, `scripts`, `start.ps1`, compose, Dockerfiles, `.env.example`, `.github`, `README.md`, provider guide |
 | 2.7 Tests, security review, hands-on test | Last | |
 
 ## Open findings
@@ -37,10 +37,15 @@ Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check
 4. Task 2.7: `SetupTests.M6_04` (integration) must expect the dropped `PasswordHash` and `RefreshToken` columns and one `identity` row in `UpgradeRuns`.
 5. After 2.1: delete the unused `ApplicationUser.RefreshToken` property and its `Ignore` line.
 6. The `hms` database needs `start.ps1 -BackupConfirmed` again once slice 2 is deployed to it.
+7. Task 2.4: guest checkout is broken until `HotelRoomService.cs` and `Success_payment.razor` call `POST api/roomorder/{id}/verify` instead of the two removed "mark" endpoints.
+8. After 2.4 and 2.5: delete the old account DTOs (`AuthenticationDTO`, `ConfirmEmailDTO`, `ForgotPasswordDTO`, `PasswordResetDTO`, `UserDTO`, `UserRequestDTO`).
+9. Task 2.7: `FreshApiTests`, `ApiFactory`, `UpgradedApiTests` and the browser journeys still use password sign-in and the removed endpoints.
+10. Low, task 2.4: password messages show a literal `</br />`; a damaged stored session breaks the guest site; an open tab can still start checkout after sign-out in another tab. The first two should go away with the old account pages; check all three.
+11. Low, slice 3: no length limit on room names.
 
 ## Next
 
-1. Collect the hands-on test report, fix, rerun build and all tests, commit.
+1. Collect the 2.3 and 2.6 reports, verify, commit 2.0 to 2.3 together.
 2. Slice 2 (identity): verify and commit 2.0 to 2.3, then 2.4 to 2.7.
 3. Slices 3 to 6 as in `architecture.md` section 12.
 
