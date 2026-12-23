@@ -36,7 +36,7 @@ mkdir -p /tmp/hms
 printf '{\n  "Api": {\n    "BaseAddress": "%s"\n  }\n}\n' "$api" > /tmp/hms/appsettings.json
 
 importmap=$(cat /etc/nginx/hms-importmap.sha)
-frames=${origins:-"'none'"}
+frames="'self' $origins"
 policy="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' $importmap; style-src 'self' 'unsafe-inline'"
 policy="$policy; img-src 'self' data: $api_origin $images; connect-src 'self' $api_origin $origins; frame-src $frames"
 policy="$policy; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"

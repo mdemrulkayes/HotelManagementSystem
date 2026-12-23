@@ -93,18 +93,14 @@ jobs:
       - name: Smoke test
         run: |
           curl -fsS http://localhost:5101/health/ready
+          curl -fsS http://localhost:5101/api/config
           curl -fsS http://localhost:5102/health/ready
           curl -fsS http://localhost:5103/healthz
           curl -fsS -o /dev/null http://localhost:5103/
 
       - name: End-to-end tests
-        env:
-          HMS_E2E: "true"
-        run: |
-          project=tests/HotelManagementSystem.EndToEndTests/HotelManagementSystem.EndToEndTests.csproj
-          dotnet build "$project" -c Release
-          pwsh tests/HotelManagementSystem.EndToEndTests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
-          dotnet test --project "$project" --no-build -c Release
+        shell: pwsh
+        run: ./scripts/Test-EndToEnd.ps1 -InstallBrowsers -WithDependencies
 
       - name: Container logs
         if: failure()

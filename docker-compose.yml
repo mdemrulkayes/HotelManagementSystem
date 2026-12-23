@@ -18,9 +18,6 @@ services:
       <<: *database
       ASPNETCORE_ENVIRONMENT: ${HMS_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: "8080"
-      AppSettings__SecretKey: ${HMS_SECRET_KEY:?run start.ps1, or set it in .env}
-      AppSettings__ValidIssuer: http://localhost:5101
-      AppSettings__ValidAudience: http://localhost:5103
       WasmUrl: http://localhost:5103
       Cors__GuestOrigins: http://localhost:5103
       Email__Host: ${EMAIL_HOST:-mailpit}
@@ -61,12 +58,10 @@ services:
       <<: *database
       ASPNETCORE_ENVIRONMENT: ${HMS_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: "8080"
-      Api__BaseAddress: http://hms-api:8080/api/
       # Until slice 3 the admin site stores and serves the room images itself.
       ImageUrl: http://localhost:5102
       Images__Root: /data/images
       DataProtection__KeysPath: /data/keys
-      Authentication__Providers__keycloak__AdminClientSecret: ${HMS_ADMIN_CLIENT_SECRET:-}
       Images__PublicBaseUrl: http://localhost:5101
     ports:
       - "127.0.0.1:5102:8080"

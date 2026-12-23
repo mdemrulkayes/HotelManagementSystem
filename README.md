@@ -32,12 +32,22 @@ realm `hms`, builds the images, prepares the database and starts the apps. It is
 Room photos of an upgraded installation: `-ImportImages` copies the files, but the sites show them again only after
 the catalogue upgrade (delivery slice 3), because the old database stores the old site's full address.
 
-Settings are described in `.env.example`; sign-in providers (used from slice 2) in `config/auth.env.example`.
+Settings are described in `.env.example`; sign-in providers in `config/auth.env.example`.
 Logs: `docker compose logs hms-api hms-admin hms-guest`. Stop the apps with `docker compose down`; the volumes
 `hms-images`, `hms-keys` and `hms-reports` and the database stay.
 
 To replace a deployed version with the previous one, check out the previous commit and run `./start.ps1` again. If the
 database was upgraded in between, restore the backup first.
+
+## Sign-in
+
+People sign in through Keycloak (realm `hms`). The demo accounts are `demo-admin` (role `Admin`) and `demo-user`
+(role `User`); `start.ps1` generates their passwords into `.env`. New guests register themselves. Give someone a staff
+role in the Keycloak admin console under Users, Role mapping. Verification and reset mails arrive in the local inbox.
+
+Google sign-in appears on the Keycloak page once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `.env` and
+`start.ps1` (or `scripts/Set-KeycloakRealm.ps1`) has run again. Setup steps, and how to add or remove other providers:
+[docs/add-a-provider.md](docs/add-a-provider.md).
 
 ## Backup and restore
 
@@ -66,3 +76,6 @@ dotnet test --solution HotelManagementSystem.slnx
 ```
 
 Tests that need SQL Server are skipped unless `HMS_TEST_SQL` holds a server connection string without a database.
+
+Browser tests run against the started application: `./scripts/Test-EndToEnd.ps1 -InstallBrowsers` the first time,
+then `./scripts/Test-EndToEnd.ps1`.

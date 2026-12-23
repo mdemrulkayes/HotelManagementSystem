@@ -27,14 +27,14 @@ Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check
 | 2.3 Token checks, admin and guest sign-in | Done. Lead: same test run. Engineer: live sign-in, sign-out and renewal on both sites with a throwaway Keycloak | |
 | 2.4 Guest pages | Running (guest engineer) | `BlazorWasm`, `Components`, `UnitTests/Guest` |
 | 2.5 Admin pages | Running (admin engineer) | `BlazorServer`, `UnitTests/Admin` |
-| 2.6 Realm, Google, provider guide | Running (devops engineer) | `infra`, `scripts`, `start.ps1`, compose, Dockerfiles, `.env.example`, `.github`, `README.md`, provider guide |
+| 2.6 Realm, Google, provider guide | Done. Lead: diff read, Google button live, compose valid, no leaks in tracked files. Engineer: realm script run twice, tokens and brokered sign-in checked. Open: `start.ps1` end to end, browser tests, real Google sign-in | |
 | 2.7 Tests, security review, hands-on test | Last | |
 
 ## Open findings
 
 1. Medium, slice 3: saving a room, its photo rows and new photos are separate commits, so a failure halfway loses photo rows or blocks a retry. Task 3.2 must save them in one transaction.
 2. Slice 3: photos of an upgraded installation do not show until the catalogue migration, because the old database stores full addresses. Stated in the README.
-3. `scripts/Test-EndToEnd.ps1` is named in architecture section 10 but does not exist.
+3. (Done) `scripts/Test-EndToEnd.ps1` exists; it still has to run against the stack (2.7).
 4. Task 2.7: `SetupTests.M6_04` (integration) must expect the dropped `PasswordHash` and `RefreshToken` columns and one `identity` row in `UpgradeRuns`.
 5. (Done) The unused `ApplicationUser.RefreshToken` property is deleted.
 6. The `hms` database needs `start.ps1 -BackupConfirmed` again once slice 2 is deployed to it.
@@ -43,10 +43,11 @@ Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check
 9. Task 2.7: `FreshApiTests`, `ApiFactory`, `UpgradedApiTests` and the browser journeys still use password sign-in and the removed endpoints.
 10. Low, task 2.4: password messages show a literal `</br />`; a damaged stored session breaks the guest site; an open tab can still start checkout after sign-out in another tab. The first two should go away with the old account pages; check all three.
 11. Low, slice 3: no length limit on room names.
+12. Task 2.5: an anonymous request for admin `/hotel-rooms` got 200 with an empty page frame instead of a redirect. Sent to the admin engineer.
 
 ## Next
 
-1. Collect the 2.4, 2.5 and 2.6 reports, delete the old account DTOs, verify, commit; then 2.7.
+1. Collect the 2.4 and 2.5 reports, delete the old account DTOs, verify, commit; then 2.7.
 2. Open question to the user: move multiple hotels, reviews and the redesign to a second release, or keep the full scope.
 3. Slices 3 to 6 as in `architecture.md` section 12.
 

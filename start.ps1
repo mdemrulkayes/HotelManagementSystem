@@ -60,7 +60,6 @@ function Set-DotEnvValue([string]$Name, [string]$Value) {
 
 $settings = Read-DotEnv $envFile
 $generated = @{
-    HMS_SECRET_KEY          = { New-Secret }
     HMS_ADMIN_CLIENT_SECRET = { New-Secret 32 }
     # The suffix satisfies the realm's password policy.
     HMS_DEMO_ADMIN_PASSWORD = { "$(New-Secret 12)aA1!" }
@@ -70,6 +69,17 @@ foreach ($name in $generated.Keys) {
     if (-not $settings[$name] -and -not [Environment]::GetEnvironmentVariable($name)) {
         Set-DotEnvValue $name (& $generated[$name])
     }
+}
+
+# The committed provider keeps its admin client secret in .env; admin.env points to it. A file from before slice 2
+# lacks the line, so it is added. Nothing that is there is changed.
+$authFile = Join-Path $root "config" "auth.env"
+$adminFile = Join-Path $root "config" "admin.env"
+$secretSetting = "Authentication__Providers__keycloak__AdminClientSecret"
+if ((Select-String -LiteralPath $authFile -Pattern '^\s*Authentication__Providers__keycloak__' -Quiet) -and
+    -not (Select-String -LiteralPath $adminFile -Pattern "^\s*$secretSetting=" -Quiet)) {
+    Add-Content -LiteralPath $adminFile -Value "`n$secretSetting=`${HMS_ADMIN_CLIENT_SECRET}"
+    Write-Host "Added the Keycloak client secret line to config/admin.env."
 }
 
 # Asked once and kept in .env. A value set in the environment is used as it is and not written.
@@ -135,7 +145,7 @@ Write-Host "Guest site  http://localhost:5103"
 Write-Host "Admin site  http://localhost:5102"
 Write-Host "API         http://localhost:5101"
 Write-Host "Mail inbox  http://localhost:8025"
-Write-Host "Demo passwords: HMS_DEMO_ADMIN_PASSWORD and HMS_DEMO_USER_PASSWORD in .env (used from slice 2)."
+Write-Host "Demo sign-ins: demo-admin and demo-user; passwords are HMS_DEMO_ADMIN_PASSWORD and HMS_DEMO_USER_PASSWORD in .env."
 # The report exists only after an upgrade step was recorded. It can hold email addresses, so it is not printed here.
 docker compose --project-directory $root -f (Join-Path $root "docker-compose.yml") run --rm --no-deps `
     --entrypoint test hms-db-setup -f /data/reports/upgrade-report.md *> $null

@@ -3,14 +3,16 @@
 .SYNOPSIS
 Creates or updates the Keycloak realm "hms" from infra/keycloak/hms-realm.json. Safe to run again.
 .DESCRIPTION
-Updates realm settings, roles, clients and mappers by name. Never deletes anything, touches only its own realm, and
-never changes the password of an existing user. Secrets come from environment variables or ../.env:
+Updates realm settings, roles, clients, mappers and identity providers by name. Never deletes anything, touches only
+its own realm, and never changes the password of an existing user. Google sign-in is on only while both
+GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set; otherwise it is disabled. Secrets come from environment variables or ../.env:
 KEYCLOAK_ADMIN_USERNAME, KEYCLOAK_ADMIN_PASSWORD, HMS_ADMIN_CLIENT_SECRET, HMS_DEMO_ADMIN_PASSWORD,
 HMS_DEMO_USER_PASSWORD, KEYCLOAK_SMTP_HOST (empty turns mail, email verification and password reset off).
 #>
 [CmdletBinding()]
 param(
-    [string]$KeycloakUrl = "http://localhost:8180",
+    # 127.0.0.1, not localhost: the port is published on IPv4 only, and trying ::1 first costs two seconds a request.
+    [string]$KeycloakUrl = "http://127.0.0.1:8180",
     [string]$EnvFile = (Join-Path $PSScriptRoot ".." ".env"),
     [string]$RealmFile = (Join-Path $PSScriptRoot ".." "infra" "keycloak" "hms-realm.json")
 )
@@ -42,14 +44,22 @@ if (-not $adminPassword) {
 $realmDefinition = Get-Content $RealmFile -Raw | ConvertFrom-Json -AsHashtable
 $realm = $realmDefinition.realm
 
-$token = (Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/master/protocol/openid-connect/token" -Body @{
-        grant_type = "password"; client_id = "admin-cli"; username = $adminUser; password = $adminPassword
-    }).access_token
+# The admin sign-in of the master realm lasts 60 seconds, less than a first run on a busy machine, so it is renewed.
+$session = @{ Token = $null; Age = [Diagnostics.Stopwatch]::new() }
+function Get-AdminToken {
+    if (-not $session.Token -or $session.Age.Elapsed.TotalSeconds -gt 30) {
+        $session.Age.Restart()
+        $session.Token = (Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/master/protocol/openid-connect/token" -Body @{
+                grant_type = "password"; client_id = "admin-cli"; username = $adminUser; password = $adminPassword
+            }).access_token
+    }
+    return $session.Token
+}
 
 function Invoke-Keycloak([string]$Method, [string]$Path, $Body) {
     $request = @{
         Method = $Method; Uri = "$KeycloakUrl/admin/realms$Path"
-        Headers = @{ Authorization = "Bearer $token" }
+        Headers = @{ Authorization = "Bearer $(Get-AdminToken)" }
     }
     if ($null -ne $Body) {
         $request.Body = ConvertTo-Json -InputObject $Body -Depth 10
@@ -68,7 +78,7 @@ if (-not $exists) {
 }
 
 $settings = @{}
-foreach ($key in $realmDefinition.Keys | Where-Object { $_ -notin "roles", "clients", "users" }) {
+foreach ($key in $realmDefinition.Keys | Where-Object { $_ -notin "roles", "clients", "users", "identityProviders" }) {
     $settings[$key] = $realmDefinition[$key]
 }
 # One mail switch (architecture 4.8).
@@ -121,6 +131,36 @@ foreach ($client in $realmDefinition.clients) {
         } else {
             Invoke-Keycloak Post $mapperPath $mapper | Out-Null
         }
+    }
+}
+
+# Identity providers. Google needs both keys; without them it is switched off, never deleted (architecture 4.8).
+$googleId = Get-Setting "GOOGLE_CLIENT_ID"
+$googleSecret = Get-Setting "GOOGLE_CLIENT_SECRET"
+$currentProviders = @(Invoke-Keycloak Get "/$realm/identity-provider/instances")
+foreach ($identityProvider in $realmDefinition.identityProviders) {
+    $alias = $identityProvider.alias
+    if ($alias -cne "google") { throw "The script has no key settings for identity provider '$alias'." }
+
+    $current = $currentProviders | Where-Object { $_.alias -ceq $alias }
+    $path = "/$realm/identity-provider/instances"
+    if ($googleId -and $googleSecret) {
+        $identityProvider.enabled = $true
+        $identityProvider.config.clientId = $googleId
+        $identityProvider.config.clientSecret = $googleSecret
+        if ($current) {
+            Invoke-Keycloak Put "$path/$alias" $identityProvider | Out-Null
+        } else {
+            Invoke-Keycloak Post $path $identityProvider | Out-Null
+        }
+        Write-Host "Google sign-in is on."
+    } else {
+        if ($current -and $current.enabled) {
+            # The stored settings are sent back; Keycloak keeps a masked secret as it is.
+            $current.enabled = $false
+            Invoke-Keycloak Put "$path/$alias" $current | Out-Null
+        }
+        Write-Host "Google sign-in is off: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are not both set."
     }
 }
 

@@ -32,6 +32,22 @@
       { "name": "User", "description": "Guest who books rooms" }
     ]
   },
+  "identityProviders": [
+    {
+      "alias": "google",
+      "providerId": "google",
+      "displayName": "Google",
+      "enabled": false,
+      "trustEmail": true,
+      "linkOnly": false,
+      "storeToken": false,
+      "firstBrokerLoginFlowAlias": "first broker login",
+      "config": {
+        "defaultScope": "openid profile email",
+        "syncMode": "IMPORT"
+      }
+    }
+  ],
   "clients": [
     {
       "clientId": "hms-guest",
