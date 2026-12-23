@@ -31,4 +31,18 @@ public sealed class MigrationTests
 
         Assert.Equal("UpgradeRuns", Assert.IsType<CreateTableOperation>(operation).Name);
     }
+
+    [Fact]
+    public void The_identity_migration_only_drops_the_password_and_refresh_token_columns()
+    {
+        using var db = Context();
+        var migrations = db.GetService<IMigrationsAssembly>();
+        var type = migrations.Migrations.Single(m => m.Key.EndsWith("_ProviderIdentity", StringComparison.Ordinal)).Value;
+
+        var drops = migrations.CreateMigration(type, db.Database.ProviderName!).UpOperations
+            .Select(operation => Assert.IsType<DropColumnOperation>(operation))
+            .Select(drop => $"{drop.Table}.{drop.Name}");
+
+        Assert.Equal(["Users.PasswordHash", "Users.RefreshToken"], drops);
+    }
 }

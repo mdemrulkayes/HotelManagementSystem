@@ -16,7 +16,7 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223005039_Net11Baseline";
+    public override string LastMigrationId => "20261223020209_ProviderIdentity";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -69,17 +69,11 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(256)
                     .HasColumnType("nvarchar(256)");
 
-                b.Property<string>("PasswordHash")
-                    .HasColumnType("nvarchar(max)");
-
                 b.Property<string>("PhoneNumber")
                     .HasColumnType("nvarchar(max)");
 
                 b.Property<bool>("PhoneNumberConfirmed")
                     .HasColumnType("bit");
-
-                b.Property<string>("RefreshToken")
-                    .HasColumnType("nvarchar(max)");
 
                 b.Property<string>("SecurityStamp")
                     .HasColumnType("nvarchar(max)");

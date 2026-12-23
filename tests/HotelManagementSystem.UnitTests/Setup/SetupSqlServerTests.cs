@@ -1,9 +1,12 @@
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using DataAccess.Data;
 using DataAccess.Setup;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HotelManagementSystem.UnitTests.Setup;
@@ -75,7 +78,8 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
 
         Assert.Equal(applied, await db.Database.GetAppliedMigrationsAsync(Token));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Token));
-        Assert.False(File.Exists(Path.Combine(_reports, "upgrade-report.md")));
+        Assert.Equal("identity", (await db.UpgradeRuns.SingleAsync(Token)).Step);
+        Assert.Contains("No account held the old Admin or Developer role.", await ReportAsync());
     }
 
     [Fact]
@@ -88,7 +92,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
 
         Assert.Equal(SetupExitCode.BackupRequired, await SetupHost.RunAsync(refused));
         await using var db = Context();
-        Assert.Single(await db.Database.GetPendingMigrationsAsync(Token));
+        Assert.Equal(2, (await db.Database.GetPendingMigrationsAsync(Token)).Count());
         Assert.Contains("BACKUP DATABASE", log.Text);
 
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(confirmed));
@@ -112,7 +116,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(1, done.Runs);
         Assert.Equal(2, skipped.Runs);
         await using var db = Context();
-        Assert.Equal("done", (await db.UpgradeRuns.SingleAsync(Token)).Step);
+        Assert.Equal(["done", "identity"], await StepsAsync(db));
         Assert.Contains("- a line", await File.ReadAllTextAsync(Path.Combine(_reports, "upgrade-report.md"), Token));
     }
 
@@ -126,13 +130,159 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(SetupExitCode.Failed, await SetupHost.RunAsync(services));
         Assert.Contains("upgrade step 'failing'", log.Text);
         await using var db = Context();
-        Assert.Equal("first", (await db.UpgradeRuns.SingleAsync(Token)).Step);
+        Assert.Equal(["first", "identity"], await StepsAsync(db));
         Assert.Empty(await db.HotelRooms.ToListAsync(Token));
 
         failing.Fail = false;
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
-        Assert.Equal(2, await db.UpgradeRuns.CountAsync(Token));
+        Assert.Equal(["failing", "first", "identity"], await StepsAsync(db));
         Assert.Single(await db.HotelRooms.ToListAsync(Token));
+    }
+
+    [Fact]
+    public async Task The_upgrade_of_the_old_app_database_keeps_every_record_and_runs_again_without_changes()
+    {
+        await LoadBaselineAsync();
+        var before = await SnapshotAsync();
+        await using var services = Host(confirmed: true);
+
+        Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
+
+        var upgraded = await SnapshotAsync();
+        foreach (var table in before.Keys.Where(table => table != "__EFMigrationsHistory"))
+        {
+            // Every row and value stays; only the two secrets are gone.
+            var expected = before[table].Select(row => row
+                .Where(value => table != "Users" || value.Key is not ("PasswordHash" or "RefreshToken")));
+            Assert.Equal(expected, upgraded[table]);
+        }
+
+        Assert.Equal((12, 7, 16, 6), (upgraded["Users"].Count, upgraded["HotelRooms"].Count,
+            upgraded["RoomOrderDetails"].Count, upgraded["HotelRoomImages"].Count));
+        Assert.DoesNotContain("PasswordHash", upgraded["Users"][0].Keys);
+        Assert.DoesNotContain("RefreshToken", upgraded["Users"][0].Keys);
+        await using var db = Context();
+        Assert.Equal(12, await db.Users.CountAsync(Token));
+
+        var report = await ReportAsync();
+        Assert.Contains("- admin@example.test: Admin\n", report);
+        Assert.Contains("- dev@example.test: Developer\n", report);
+        Assert.Contains("- selfmade@example.test: Admin (email not confirmed)\n", report);
+        Assert.Equal(3, Regex.Count(report, "^- ", RegexOptions.Multiline));
+
+        Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
+        Assert.Equal(upgraded, await SnapshotAsync());
+    }
+
+    [Fact]
+    public async Task A_stop_inside_the_identity_migration_keeps_both_columns_and_a_rerun_finishes()
+    {
+        await LoadBaselineAsync();
+        // The second drop of the migration fails on this index, after the first one succeeded.
+        await ExecuteAsync("CREATE INDEX IX_Blocker ON dbo.Users (Id) INCLUDE (RefreshToken)");
+        var users = (await SnapshotAsync())["Users"];
+        var log = new CapturedLog();
+        await using var services = Host(confirmed: true, log: log);
+
+        Assert.Equal(SetupExitCode.Failed, await SetupHost.RunAsync(services));
+        Assert.Contains("ProviderIdentity", log.Text);
+        Assert.Equal(users, (await SnapshotAsync())["Users"]);
+
+        await ExecuteAsync("DROP INDEX IX_Blocker ON dbo.Users");
+        Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
+        await using var db = Context();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync(Token));
+        Assert.Equal(["identity"], await StepsAsync(db));
+    }
+
+    [Fact]
+    public async Task A_stop_between_the_migration_and_the_identity_step_is_finished_by_a_rerun()
+    {
+        await LoadBaselineAsync();
+        await using var db = Context();
+        await db.Database.MigrateAsync(Token);
+        // The step reads and reports, then cannot be recorded.
+        await ExecuteAsync("CREATE TRIGGER dbo.Blocker ON dbo.UpgradeRuns AFTER INSERT AS THROW 50001, N'stop', 1;");
+        var log = new CapturedLog();
+        await using var services = Host(log: log);
+
+        Assert.Equal(SetupExitCode.Failed, await SetupHost.RunAsync(services));
+        Assert.Contains("upgrade step 'identity'", log.Text);
+        Assert.Empty(await StepsAsync(db));
+        Assert.False(File.Exists(ReportFile));
+
+        await ExecuteAsync("DROP TRIGGER dbo.Blocker");
+        // Nothing is pending any more, so no backup confirmation is asked.
+        Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
+        Assert.Equal(["identity"], await StepsAsync(db));
+        Assert.Contains("admin@example.test", await ReportAsync());
+        Assert.DoesNotContain("admin@example.test", log.Text);
+    }
+
+    private string ReportFile => Path.Combine(_reports, "upgrade-report.md");
+
+    private Task<string> ReportAsync() => File.ReadAllTextAsync(ReportFile, Token);
+
+    private static async Task<List<string>> StepsAsync(CoreDbContext db) =>
+        await db.UpgradeRuns.Select(run => run.Step).OrderBy(step => step).ToListAsync(Token);
+
+    /// <summary>The database the .NET 8 app left, from the integration tests' script.</summary>
+    private async Task LoadBaselineAsync([CallerFilePath] string source = "")
+    {
+        var script = await File.ReadAllTextAsync(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!,
+            "..", "..", "HotelManagementSystem.IntegrationTests", "Fixtures", "net8-baseline.sql")), Token);
+        await using (var db = Context())
+            await db.GetService<IRelationalDatabaseCreator>().CreateAsync(Token);
+
+        // One connection for all batches: the script holds SET options and a transaction across GO.
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync(Token);
+        foreach (var batch in Regex.Split(script, @"^\s*GO\s*$", RegexOptions.Multiline)
+                     .Where(batch => !string.IsNullOrWhiteSpace(batch)))
+        {
+            await using var command = new SqlCommand(batch, connection);
+            await command.ExecuteNonQueryAsync(Token);
+        }
+    }
+
+    private async Task ExecuteAsync(string sql)
+    {
+        await using var db = Context();
+        await db.Database.ExecuteSqlRawAsync(sql, Token);
+    }
+
+    /// <summary>Every column of every row of every table, in a stable order.</summary>
+    private async Task<Dictionary<string, List<SortedDictionary<string, object>>>> SnapshotAsync()
+    {
+        await using var connection = new SqlConnection(ConnectionString);
+        await connection.OpenAsync(Token);
+        var tables = new List<string>();
+        await using (var command = new SqlCommand("SELECT name FROM sys.tables", connection))
+        await using (var reader = await command.ExecuteReaderAsync(Token))
+        {
+            while (await reader.ReadAsync(Token))
+                tables.Add(reader.GetString(0));
+        }
+
+        var snapshot = new Dictionary<string, List<SortedDictionary<string, object>>>();
+        foreach (var table in tables)
+        {
+            var rows = new List<SortedDictionary<string, object>>();
+            // The first columns of each table identify its rows.
+            await using var command = new SqlCommand($"SELECT * FROM [{table}] ORDER BY 1, 2", connection);
+            await using var reader = await command.ExecuteReaderAsync(Token);
+            while (await reader.ReadAsync(Token))
+            {
+                var row = new SortedDictionary<string, object>(StringComparer.Ordinal);
+                for (var i = 0; i < reader.FieldCount; i++)
+                    row[reader.GetName(i)] = reader.GetValue(i);
+                rows.Add(row);
+            }
+
+            snapshot[table] = rows;
+        }
+
+        return snapshot;
     }
 
     /// <summary>Adds a room, then optionally fails, to show what the transaction keeps.</summary>

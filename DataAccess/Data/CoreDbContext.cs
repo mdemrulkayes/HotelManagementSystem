@@ -15,7 +15,7 @@ namespace DataAccess.Data
             base.OnModelCreating(builder);
 
             //populate Identity tables
-            builder.Entity<ApplicationUser>().ToTable("Users");
+            builder.ApplyConfiguration(new ApplicationUserConfiguration());
             builder.Entity<IdentityRole>().ToTable("Role");
 
             // SQL Server default, stated so that EF does not warn. No schema change.

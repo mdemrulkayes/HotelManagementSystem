@@ -12,6 +12,7 @@ public static class SetupServiceCollectionExtensions
     {
         // Upgrade steps of later slices go here, in the order of architecture 3.3:
         // services.AddScoped<IUpgradeStep, ...>();
+        services.AddScoped<IUpgradeStep, IdentityUpgradeStep>();
         return services.AddScoped<ISetupRunner, SetupRunner>();
     }
 }
