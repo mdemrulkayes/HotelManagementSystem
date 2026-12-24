@@ -120,6 +120,7 @@ public static class AdminAuthExtensions
                     context.Fail(exception.Message);
                 }
             },
+            OnTicketReceived = context => SignInSession.EndOtherPersonsAsync(context.HttpContext, context.Principal),
             // A forged or stale return, a refused code, or a provider that stopped answering.
             OnRemoteFailure = context =>
             {

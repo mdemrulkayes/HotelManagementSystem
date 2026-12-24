@@ -29,16 +29,24 @@ public sealed class MemoryTicketStore(TimeProvider time) : ITicketStore
 
     /// <summary>
     /// A removed session stays removed: renewing it does nothing. The cookie handler also calls this for a new sign-in
-    /// while a session is live, with a ticket that does not know its key yet.
+    /// while a session is live, with a ticket that does not know its key yet. A key never passes to another person
+    /// (session fixation): that ends the session. <see cref="SignInSession"/> gives such a sign-in a new key.
     /// </summary>
     public Task RenewAsync(string key, AuthenticationTicket ticket)
     {
+        if (!_tickets.TryGetValue(key, out var current))
+            return Task.CompletedTask;
+
+        if (!SignInSession.SamePerson(TicketSerializer.Default.Deserialize(current.Ticket)?.Principal, ticket.Principal))
+        {
+            _tickets.TryRemove(key, out _);
+            return Task.CompletedTask;
+        }
+
         if (!ticket.Principal.HasClaim(c => c.Type == AdminSession.SessionClaim))
             AddKey(ticket, key);
 
-        if (_tickets.TryGetValue(key, out var current))
-            _tickets.TryUpdate(key, Entry(ticket), current);
-
+        _tickets.TryUpdate(key, Entry(ticket), current);
         return Task.CompletedTask;
     }
 

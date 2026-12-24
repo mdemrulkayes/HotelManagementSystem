@@ -2,7 +2,7 @@
 
 Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check `git status`, build and test.
 
-**Now: slice 2 is built, reviewed and tested; a focused hands-on test is left. Slice 3 is starting.** Work moved to another computer on 2026-12-24: Infrastructure is at `C:\Users\cefalo\source\repos\Infrastructure` there, and the database and realm are a fresh installation. The user filled its `.env`, including Stripe test and Google keys.
+**Now: slice 2 is done except the real Google sign-in by the user. Slice 3 is being built.** Work moved to another computer on 2026-12-24: Infrastructure is at `C:\Users\cefalo\source\repos\Infrastructure` there, and the database and realm are a fresh installation. The user filled its `.env`, including Stripe test and Google keys.
 
 ## Slice 1 tasks
 
@@ -28,7 +28,7 @@ Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check
 | 2.4 Guest pages | Done. Lead: 294 of 294 unit tests with SQL Server, build with 0 warnings. Not yet tried with a real Keycloak sign-in in the browser | |
 | 2.5 Admin pages | Done. Lead: 294 of 294 unit tests with SQL Server, build with 0 warnings. Not yet tried with a real Keycloak sign-in in the browser | |
 | 2.6 Realm, Google, provider guide | Done. Lead: diff read, Google button live, compose valid, no leaks in tracked files. Engineer: realm script run twice, tokens and brokered sign-in checked. Open: `start.ps1` end to end, browser tests, real Google sign-in | |
-| 2.7 Tests, security review, hands-on test | Tests and review done. Lead: 297 of 297 unit, 154 of 154 integration, 17 of 17 browser tests on the running stack; `start.ps1` run three times. Review: 3 medium and 3 low, all fixed. Open: hands-on test with a paid Stripe checkout; real Google sign-in by the user | |
+| 2.7 Tests, security review, hands-on test | Done. Lead: 300 unit, 154 integration, 18 of 18 browser tests; a paid and a cancelled Stripe test checkout by hand. Review: 3 medium, 3 low, all fixed. Open: real Google sign-in by the user | |
 
 ## Slice 3 tasks
 
@@ -38,7 +38,7 @@ Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check
 | 3.2 Services and use cases, with 3.3 image files | Running (`backend-engineer-api`) | `Common/**`, `Business/**`, `Api/**` |
 | 3.4 guest pages; 3.5 admin pages; 3.6 volumes; 3.7 tests | Waiting for 3.2 | |
 
-Also running: `qa-functional`, hands-on test of slice 2 on the running stack; edits only `test-plan.md`.
+The running stack is slice 2 (API and guest images of `3ebfb0f`, admin image with the session fix).
 
 ## Open findings
 
@@ -57,12 +57,13 @@ Also running: `qa-functional`, hands-on test of slice 2 on the running stack; ed
 13. (Checked) An attacker who registers a victim's address first keeps no access after the victim signs in through Google: Keycloak demands proof by mail and a new password (`KeycloakTests`).
 14. Low, slices 3 and 4: `GET api/hotelrooms/{id}` not found still answers in the old shape; `RoomOrderDTO` requires a name and email the server ignores. Both are replaced there.
 15. A changed `HMS_DEMO_*_PASSWORD` does not reach an existing realm: the script never changes passwords. Set it in the Keycloak console.
-16. Fixed, uncommitted until the browser test ran: a sign-in over another person's live admin session kept the session key (`BlazorServer/Auth/SignInSession.cs`). 300 of 300 unit tests; the new test in `AdminJourneys` needs the redeployed stack, which waits for the hands-on test.
+16. (Done) A sign-in over another person's live admin session kept the session key. Fixed; the browser test replays the old key and failed before the fix.
 17. The hms dev database holds a hand-made room "Garden Double", so `demo-seed` will not run there. Recreate that database (test data only) when slice 3 is deployed, to see the demo hotels.
+18. Low, from the hands-on test: reloading the success page says "Booking not found" (slice 4 replaces the page); after registration through the mailed link the person lands on the home page; the Swagger sign-in dialog lists every realm scope (fix with 3.7); "Go home" is circular for a signed-in non-admin on the admin site (task 3.5).
 
 ## Next
 
-1. Finish 2.7: hands-on test, then the real Google sign-in by the user.
+1. Slice 3: 3.4 and 3.5 in parallel after 3.2, then 3.6, 3.7 and a hands-on test.
 2. Slices 3 to 6 as in `architecture.md` section 12.
 3. Delivery: full build and tests, each acceptance criterion as met, not met or not verified, then offer a pull request.
 

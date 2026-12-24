@@ -58,6 +58,35 @@ public sealed partial class AdminJourneys(BrowserFixture browser) : BrowserTest(
     }
 
     [Fact]
+    public async Task S3_03_another_person_who_signs_in_over_a_live_session_gets_an_own_session()
+    {
+        var admin = RequireAdmin();
+        Assert.SkipWhen(E2ESettings.Guest is null, "No guest account is configured.");
+        var page = await AdminPageAsync();
+        await SignInAsync(page, E2ESettings.Guest!.Value);
+        await Expect(SignInButton(page)).ToHaveCountAsync(0);
+        await page.WaitForURLAsync(url => url.StartsWith(E2ESettings.AdminUrl!, StringComparison.Ordinal));
+        var before = await SessionAsync(page);
+
+        // The provider forgets the first person; the browser keeps the session cookie of this site.
+        await page.Context.ClearCookiesAsync(new() { NameRegex = new Regex("^(?!hms-admin)") });
+        await page.GotoAsync("/auth/signin?provider=keycloak&returnUrl=/hotel-rooms");
+        await KeycloakPage.SubmitAsync(page, admin.Email, admin.Password);
+
+        await Expect(page).ToHaveURLAsync(RoomsAddress());
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Rooms", Exact = true })).ToBeVisibleAsync();
+
+        // The key of the first session, as an attacker who planted it would use it, opens nothing.
+        var other = await AdminPageAsync();
+        await other.Context.AddCookiesAsync([new() { Name = "hms-admin", Value = before, Url = E2ESettings.AdminUrl }]);
+        await other.GotoAsync("/hotel-rooms");
+        await Expect(other).ToHaveURLAsync(SignInAddress());
+
+        static async Task<string> SessionAsync(IPage page) =>
+            (await page.Context.CookiesAsync()).Single(c => c.Name == "hms-admin").Value;
+    }
+
+    [Fact]
     public async Task ID_01_the_demo_admin_signs_in_reaches_the_room_list_and_signs_out()
     {
         var account = RequireAdmin();
