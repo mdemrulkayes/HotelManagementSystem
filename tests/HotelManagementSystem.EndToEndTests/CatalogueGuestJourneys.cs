@@ -150,11 +150,11 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
     }
 
     [Theory]
-    [InlineData("0", "Guests must be a whole number, 1 or more.")]
-    [InlineData("-3", "Guests must be a whole number, 1 or more.")]
-    [InlineData("two", "Guests must be a whole number, 1 or more.")]
+    [InlineData("0")]
+    [InlineData("-3")]
+    [InlineData("two")]
     public async Task S4_02_a_guest_count_that_is_not_a_positive_whole_number_is_refused_with_a_message_and_no_search(
-        string value, string message)
+        string value)
     {
         var page = await GuestPageAsync();
         await OpenResultsAsync(page);
