@@ -13,6 +13,7 @@ using HotelManagementSystem.Api.Infrastructure.Email;
 using HotelManagementSystem.Api.Infrastructure.Errors;
 using HotelManagementSystem.Api.Infrastructure.Hosting;
 using HotelManagementSystem.Api.Infrastructure.OpenApi;
+using HotelManagementSystem.Api.Infrastructure.Payments;
 using HotelManagementSystem.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -54,6 +55,7 @@ public class Program
         services.AddRooms();
         services.AddBookings();
         services.AddBookingLifecycle();
+        services.AddHmsPayments();
         services.AddScoped<ICheckoutSessionReader, StripeCheckoutSessionReader>();
         services.AddHmsCors();
         services.AddHmsEmail();
