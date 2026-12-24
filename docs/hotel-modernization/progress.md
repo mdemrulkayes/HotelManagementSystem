@@ -38,20 +38,36 @@ Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check
 | 3.2 Services and use cases, with 3.3 image files | Done. Lead: code read, 500 of 500 unit tests with SQL Server, 154 of 154 integration tests. Room photos are capped at 20 per room (engineer's assumption) | |
 | 3.4 Guest search, filters, room page | Done. Lead: code read, tests, screenshots at 1280 and 360 px | |
 | 3.5 Admin rooms, hotels, types and amenities; 3.6 settings | Done. Lead: build 0 warnings; 538 unit, 154 integration, 18 browser tests; `start.ps1` with a new database shows the demo hotels. Admin pages not yet used by hand | |
-| 3.7 Tests and hands-on check of slice 3 | Running (`qa-automation`, worktree `wt-qa` in the session scratchpad, branch `wip/slice3-tests`) | `IntegrationTests/**`, `EndToEndTests/**` |
+| 3.7 Tests of slice 3 | Merged. Lead: 291 of 291 integration and 79 of 79 browser tests after the fixes | |
 
 ## Slice 4 tasks
 
 | Task | State | Files being edited |
 |---|---|---|
 | 4.1 Bookings schema and upgrade step | Done. Lead: migration and step read, 547 of 547 unit tests with SQL Server, 6 of 6 upgrade tests. Integration tests that query `RoomOrderDetails` in SQL (`UpgradedApiTests`, `PermissionMatrixTests`) fail until 4.6 | |
-| 4.2 Contracts, `BookingRules`, `IPaymentGateway`, search dates, quote, checkout, booking | Running (`backend-engineer-api`, main tree) | `Common/**`, `Business/**` except `Payments`, `Api/Controllers/**`, `UnitTests/Business`, `UnitTests/Architecture` |
+| 4.2 Contracts, `BookingRules`, `IPaymentGateway`, search dates, quote, checkout, booking | Done. Lead: checkout, lock and price code read; 673 of 673 unit tests with SQL Server | |
 | 4.3 Stripe gateway, payment use cases, webhook, hold worker; 4.4 guest pages | After 4.2, in parallel | |
-| 4.5 Settings, Stripe CLI profile; 4.6 tests, security review, hands-on test | Waiting | |
+| 4.6 tests, security review, hands-on test | Waiting | |
 
 Slice 4 also deletes the old room code that only the old checkout still uses: `api/hotelrooms`, `Business/Core`, `Business/Persistence`, `RoomMapping`, `HotelRoomDTO` and its image and request types.
 
 The running stack is slice 3.
+
+## Slices 5 and 6, started early
+
+User decision (2026-12-24): develop slices 4 to 6 in parallel with more agents, then test (see Next). At most 6 agents at once and one full test run at a time, because memory runs out. Every agent works in its own worktree `wt-<name>` in the session scratchpad, on branch `wip/<name>`; the lead merges them one at a time after a build and tests.
+
+| Task | State | Files being edited |
+|---|---|---|
+| 5.1 `Emails` and 6.1 `Reviews` schema | Coded, committed on `wip/db`, migrations read by the lead; merged in `wt-merge`, tests running | |
+| Dashboard part of 6.2 and page A1 of 6.4 | Merged. Lead: service read, 592 of 592 unit tests with SQL Server on the merged code. To do with 5.3: count failed emails (now always 0), check the link to the bookings page | |
+| 4.5 and 5.6 settings, 6.6 README | Merged. Lead: diff read, compose and script syntax valid. Not run yet: Stripe CLI, `start.ps1` with the new options, README backup and restore commands; check them in the slice 4 hands-on test | |
+| 4.3 Stripe gateway, payment use cases, webhook, hold worker | Running (`backend-engineer-platform`, `wt-pay`) | `Business/Payments`, `Api/Infrastructure/{Payments,Workers}`, `PaymentsController` |
+| 5.2 and 5.5 cancellation, my bookings, admin bookings | Coded, committed on `wip/life`, services read by the lead. Merge after 4.2. To check then: 3 unit tests that failed only because of the 4.2 snapshot. Still open: emails in `CancelBooking.WriteCancellationEmail`, email state and filter in A6, styles for `.review-row` and `.hint` | |
+| 4.4 guest booking pages | Coded, committed on `wip/guest`, booking page read by the lead. Merge after 4.2 and 5.2. Browser tests that use the old checkout (`GuestJourneys.M2_03`) must be rewritten | |
+| How to merge these three | They start from `wip/snap42`, a snapshot of unfinished 4.2. Commit 4.2 first (the main tree). Merges are prepared and tested in `wt-merge` (`wip/merge`) and then fast-forwarded. Then `git rebase --onto feature/hotel-modernization wip/snap42 wip/<name>`. Never merge `wip/snap42` | |
+| 5.3 mail and refund workers, reviews (6.2 to 6.4) | Start when 4.2 and the schema are merged | |
+| 5.4 My bookings page | Running (same engineer, `wt-guest`) | `BlazorWasm/**`, `UnitTests/Guest` |
 
 ## Open findings
 
@@ -73,12 +89,18 @@ The running stack is slice 3.
 16. (Done) A sign-in over another person's live admin session kept the session key. Fixed; the browser test replays the old key and failed before the fix.
 17. (Done) The dev database was recreated for slice 3. Backup of the slice 2 test data: `hms-dev-slice2-20261224.bak` in the SQL Server data folder; it can be deleted.
 18. Low, from the hands-on test: reloading the success page says "Booking not found" (slice 4 replaces the page); after registration through the mailed link the person lands on the home page; the Swagger sign-in dialog lists every realm scope (fix with 3.7); "Go home" is circular for a signed-in non-admin on the admin site (task 3.5).
+19. Medium, **blocks deploying slice 4**: since task 4.1 the old checkout (`CreateOrder`, `VerifyOrderPayment`) confirms without the room lock, an overlap test or a check that the booking is still Pending, and the old room page never shows a room as booked. Not fixed, because slice 4 deletes this code. Do not run `start.ps1` or push from a commit that still has `VerifyOrderPayment.cs`. Its replacement `ProcessSession` must have tests for a confirmation from every other status and for an overlap.
+20. (Done with 6.1) Demo room sizes are square feet now.
+21. Low, look: photo tiles in the admin room form stack Earlier, Later and Remove; at 360 px the Delete button of the rooms list wraps to its own line.
 
 ## Next
 
-1. Finish 3.7, then slice 4 in the order of `architecture.md` 12.5.
-2. Slices 3 to 6 as in `architecture.md` section 12.
-3. Delivery: full build and tests, each acceptance criterion as met, not met or not verified, then offer a pull request.
+1. **Code:** finish and merge every task of slices 3 to 6, one merge at a time, each with a build and unit tests. Coding ends when all are merged, the tests pass and the stack runs.
+2. **Test:** only when no engineer is running. Freeze and deploy one commit. 3 testers in parallel, with own accounts and data: (a) guest site from search to payment, cancellation and reviews; (b) admin site, roles, 360 px, keyboard, accessibility; (c) integration, races, webhook, upgrade and browser tests (4.6, 5.7, 6.7). No code changes until the report is final.
+3. **Report:** `docs/hotel-modernization/bug-report.md`, all bugs with steps to reproduce, sorted by severity.
+4. **Fix:** engineers start again and fix every bug in the report; the testers repeat the steps. At most 3 rounds.
+5. **Security scan:** one short, read-only scan of the code by `code-security-reviewer`; critical and high findings are fixed, the rest listed. It replaces the review after each slice in `architecture.md` 12.7.
+6. **Delivery:** full build and tests, each acceptance criterion as met, not met or not verified, then offer a pull request.
 
 Open questions to the user:
 
@@ -91,6 +113,7 @@ Open questions to the user:
 - Vertical slices in `Business` with a shared core for slices 2 to 6, with ArchUnitNET in tests: approved.
 - Google sign-in brokered through Keycloak is required (AC-ID-10).
 - Payments always use Stripe, in test mode locally. No fake gateway or simulated payment in the app; test doubles only inside the test projects (2026-12-24). Architecture 6.8 is updated.
+- Finish all coding, then 3 testers, with no engineer running while they test; one final bug report with steps to reproduce; then the engineers fix all of it; one short security scan of the code at the very end (2026-12-24). The `/dev-team` skill says the same now.
 - Local commits on the feature branch are allowed, one per verified task. The user asked for the push of 2026-12-23; ask before another push or a pull request.
 - Always Docker and the shared services of `D:\GitHubRepos\Infrastructure`. Its changes for Keycloak and Mailpit are uncommitted.
 - Keep the user's own changes: `.sln` deleted, `.slnx` added, Stripe key blanked in `HotelManagementSystem.Api/appsettings.json`.

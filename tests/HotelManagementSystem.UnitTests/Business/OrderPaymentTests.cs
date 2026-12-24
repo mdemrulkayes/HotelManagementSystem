@@ -5,6 +5,7 @@ using System.Text.Json;
 using Business.Bookings;
 using Common.Contracts.Bookings;
 using DataAccess.Data;
+using BookingStatus = DataAccess.Data.BookingStatus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Stripe;

@@ -13,10 +13,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Business.Rooms;
 
 /// <summary>
-/// E5: rooms a guest may be offered, for anyone. In slice 3 dates are optional and do not yet remove booked rooms;
-/// availability joins this use case with bookings in slice 4.
+/// E5: rooms a guest may be offered for a stay, for anyone. Check-in, check-out and guests are required; a room with a
+/// blocking booking on the dates is left out (<see cref="BookingRules.Blocks"/>).
 /// </summary>
-public sealed class SearchRooms(IDbContextFactory<CoreDbContext> contexts, HotelClock clock, IImageStore images)
+public sealed class SearchRooms(IDbContextFactory<CoreDbContext> contexts, HotelClock clock, IImageStore images,
+    TimeProvider time)
 {
     public const int PageSize = 50;
     public const int MaxAmenities = 50;
@@ -26,29 +27,27 @@ public sealed class SearchRooms(IDbContextFactory<CoreDbContext> contexts, Hotel
         var errors = new FieldErrors();
         if (search.Page < 1)
             errors.Add("page", "The page must be 1 or more.");
-        if (search.Guests is < 1)
-            errors.Add("guests", "Enter a number of guests above 0.");
         if (search.MaxRate is <= 0)
             errors.Add("maxRate", "Enter a maximum rate above 0.");
         var amenityIds = (search.AmenityIds ?? []).Distinct().ToList();
         if (amenityIds.Count > MaxAmenities)
             errors.Add("amenityIds", $"Choose at most {MaxAmenities} amenities.");
-        if (search.CheckIn is null != search.CheckOut is null)
-            errors.Add(search.CheckIn is null ? "checkIn" : "checkOut", "Enter both dates or neither.");
-        else if (search.CheckIn is { } checkIn && search.CheckOut is { } checkOut && checkOut <= checkIn)
-            errors.Add("checkOut", "Check-out must be after check-in.");
+        BookingRules.CheckStay(errors, search.CheckIn, search.CheckOut, search.Guests, null, null);
         errors.ThrowIfAny();
 
-        var nights = search is { CheckIn: { } from, CheckOut: { } to } ? to.DayNumber - from.DayNumber : 1;
+        // CheckStay passed, so the dates are there.
+        var stayIn = search.CheckIn!.Value;
+        var stayOut = search.CheckOut!.Value;
+        var nights = stayOut.DayNumber - stayIn.DayNumber;
         await using var db = await contexts.CreateDbContextAsync(ct);
 
         var hotels = await db.Hotels.AsNoTracking().Where(h => h.IsActive)
             .Select(h => new { h.Id, h.TimeZoneId }).ToListAsync(ct);
         var offered = hotels.Where(h => search.HotelId is null || h.Id == search.HotelId).ToList();
-        if (search.CheckIn is { } day && offered.Count > 0)
+        if (offered.Count > 0)
         {
             // A check-in that is already past is judged by each hotel's own date.
-            var open = offered.Where(h => day >= clock.Today(h.TimeZoneId)).ToList();
+            var open = offered.Where(h => stayIn >= clock.Today(h.TimeZoneId)).ToList();
             if (open.Count == 0)
                 throw FieldErrors.One("checkIn", "Check-in cannot be in the past.");
             offered = open;
@@ -60,6 +59,10 @@ public sealed class SearchRooms(IDbContextFactory<CoreDbContext> contexts, Hotel
 
         var rooms = db.HotelRooms.AsNoTracking()
             .Where(r => r.IsActive && !r.IsDeleted && hotelIds.Contains(r.HotelId));
+        // Blocking bookings of the stay, judged by the one expression every other path uses.
+        var blocked = db.Bookings.Where(BookingRules.Blocks(stayIn, stayOut, time.GetUtcNow().UtcDateTime))
+            .Select(b => b.RoomId);
+        rooms = rooms.Where(r => !blocked.Contains(r.Id));
         if (search.TypeId is { } typeId)
             rooms = rooms.Where(r => r.RoomTypeId == typeId);
         if (search.Guests is { } guests)

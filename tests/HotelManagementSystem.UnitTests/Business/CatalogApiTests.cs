@@ -80,7 +80,7 @@ public sealed class CatalogApiTests
         await using var host = TestSignIn.Host((await SqlDatabase.CreateAsync()).ConnectionString);
         using var client = TestSignIn.Client(host);
 
-        var result = await client.GetFromJsonAsync<RoomSearchResult>("/api/rooms", Json, Token);
+        var result = await client.GetFromJsonAsync<RoomSearchResult>("/api/rooms?checkIn=2099-01-01&checkOut=2099-01-02&guests=1", Json, Token);
 
         Assert.Empty(result!.Rooms.Items);
         Assert.False(result.AnyRoomsExist);

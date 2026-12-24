@@ -6,6 +6,7 @@ using Business.Shared;
 using Common.Contracts.Bookings;
 using Common.Contracts.Shared;
 using DataAccess.Data;
+using BookingStatus = DataAccess.Data.BookingStatus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 

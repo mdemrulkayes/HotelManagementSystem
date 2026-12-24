@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Business.Accounts;
+using Business.Bookings;
 using Business.Rooms;
 using Common.Contracts.Accounts;
 using Common.Contracts.Rooms;
@@ -31,4 +32,15 @@ public sealed class RoomsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(404)]
     public Task<RoomDetails> Get(int id, [FromServices] GetRoom getRoom, CancellationToken cancellationToken) =>
         getRoom.HandleAsync(AccountClaims.RequireActor(User), id, cancellationToken);
+
+    /// <summary>The price of a stay and whether it is free (E7).</summary>
+    [HttpGet("{id:int}/quote")]
+    [ProducesResponseType<Quote>(200)]
+    [ProducesResponseType<ProblemDetails>(400)]
+    [ProducesResponseType<ProblemDetails>(401)]
+    [ProducesResponseType<ProblemDetails>(403)]
+    [ProducesResponseType<ProblemDetails>(404)]
+    public Task<Quote> GetQuote(int id, [FromQuery] StayQuery stay, [FromServices] GetQuote getQuote,
+        CancellationToken cancellationToken) =>
+        getQuote.HandleAsync(AccountClaims.RequireActor(User), id, stay, cancellationToken);
 }

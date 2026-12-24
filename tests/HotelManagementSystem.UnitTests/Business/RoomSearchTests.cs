@@ -32,13 +32,19 @@ public sealed class RoomSearchTests : IAsyncLifetime
             await _database.DisposeAsync();
     }
 
-    private SearchRooms Search() => new(Database.Factory(), new HotelClock(_time), _images!.Store);
+    private SearchRooms Search() => new(Database.Factory(), new HotelClock(_time), _images!.Store, _time);
 
     private GetRoom Get() => new(Database.Factory(), new HotelClock(_time), _images!.Store);
 
+    /// <summary>A valid search of one night from 1 July for one guest, unless the test says otherwise.</summary>
     private static RoomSearch Query(int? hotelId = null, int? typeId = null, int[]? amenities = null, int? guests = null,
-        decimal? maxRate = null, int page = 1, DateOnly? checkIn = null, DateOnly? checkOut = null) =>
-        new(checkIn, checkOut, guests, hotelId, typeId, amenities, maxRate, page);
+        decimal? maxRate = null, int page = 1, DateOnly? checkIn = null, DateOnly? checkOut = null,
+        bool omitDates = false)
+    {
+        if (!omitDates && checkIn is null && checkOut is null)
+            (checkIn, checkOut) = (new DateOnly(2026, 7, 1), new DateOnly(2026, 7, 2));
+        return new(checkIn, checkOut, guests ?? 1, hotelId, typeId, amenities, maxRate, page);
+    }
 
     private async Task<(Hotel Hotel, RoomType Type)> BaseAsync(string hotelName = "Grand", string zone = "Etc/UTC",
         decimal tax = 10)
@@ -240,7 +246,35 @@ public sealed class RoomSearchTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_dates_must_be_given_together_and_in_order()
+    public async Task Dates_and_guests_are_required_and_each_missing_one_is_named()
+    {
+        var failure = await Assert.ThrowsAsync<AppException>(() => Search().HandleAsync(
+            new RoomSearch(null, null, null, null, null, null, null), Token));
+
+        Assert.Equal(ErrorCodes.ValidationFailed, failure.Code);
+        Assert.Equal(["checkIn", "checkOut", "guests"], failure.Errors!.Keys.Order());
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
+    public async Task A_stay_is_one_to_thirty_nights(int nights, bool accepted)
+    {
+        var (hotel, type) = await BaseAsync();
+        await CatalogData.RoomAsync(Database, hotel, type);
+        var day = new DateOnly(2026, 6, 15);   // the hotel's today: check-in today is accepted
+
+        var search = Search().HandleAsync(Query(checkIn: day, checkOut: day.AddDays(nights)), Token);
+
+        if (accepted)
+            Assert.Equal(nights, Assert.Single((await search).Rooms.Items).Nights);
+        else
+            Assert.Contains("checkOut", (await Assert.ThrowsAsync<AppException>(() => search)).Errors!.Keys);
+    }
+
+    [Fact]
+    public async Task The_dates_must_be_given_and_in_order()
     {
         var day = new DateOnly(2026, 7, 1);
 

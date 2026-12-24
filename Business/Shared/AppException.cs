@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Common.Contracts.Bookings;
 using Common.Contracts.Shared;
 
 namespace Business.Shared;
@@ -25,4 +26,7 @@ public class AppException : Exception
 
     /// <summary>Only for <see cref="ErrorCodes.OwnHoldExists"/>.</summary>
     public int? BookingId { get; init; }
+
+    /// <summary>The booking's status now, only for <see cref="ErrorCodes.StatusChanged"/> and <see cref="ErrorCodes.NotAllowed"/>.</summary>
+    public BookingStatus? CurrentStatus { get; init; }
 }

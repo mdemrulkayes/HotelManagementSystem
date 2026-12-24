@@ -1,6 +1,7 @@
 using System;
 using Common.Contracts.Bookings;
 using DataAccess.Data;
+using BookingStatus = DataAccess.Data.BookingStatus;
 
 namespace Business.Bookings;
 

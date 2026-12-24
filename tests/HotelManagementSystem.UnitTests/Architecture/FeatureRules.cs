@@ -65,6 +65,21 @@ internal static class FeatureRules
     private static bool Opened(List<IType> types, string root, string from, string to, IType target) => Doors
         .Where(door => door.From == from && door.To == to)
         .Any(door => types.Where(t => t.Name == door.Interface && Area(t, root) == to)
-            .Any(i => i.FullName == target.FullName
-                || i.Dependencies.Any(d => d.Target.FullName == target.FullName)));
+            .Any(i => Reachable(i, root, to).Contains(target.FullName)));
+
+    /// <summary>
+    /// The interface and every type of its feature that its signatures lead to, through the members of those types too
+    /// (a result record and the enum inside it). Nothing else of that feature is reachable from the other side.
+    /// </summary>
+    private static HashSet<string> Reachable(IType start, string root, string area)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal) { start.FullName };
+        var queue = new Queue<IType>();
+        queue.Enqueue(start);
+        while (queue.Count > 0)
+            foreach (var next in queue.Dequeue().Dependencies.Select(d => d.Target))
+                if (Area(next, root) == area && seen.Add(next.FullName))
+                    queue.Enqueue(next);
+        return seen;
+    }
 }

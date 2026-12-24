@@ -95,3 +95,44 @@ namespace HotelManagementSystem.UnitTests.Architecture.Sample.Rooms
         public Task<int> RunAsync() => db.SaveChangesAsync();
     }
 }
+
+namespace HotelManagementSystem.UnitTests.Architecture.Sample.Shared
+{
+    /// <summary>The one class that may set the state.</summary>
+    internal static class BookingRules
+    {
+        public static DataAccess.Data.Booking Start() => new() { Status = DataAccess.Data.BookingStatus.Pending };
+    }
+}
+
+namespace HotelManagementSystem.UnitTests.Architecture.Sample.Bookings
+{
+    internal sealed class SetsStatus(DataAccess.Data.Booking booking)
+    {
+        public async Task RunAsync()
+        {
+            await Task.Yield();
+            booking.Status = DataAccess.Data.BookingStatus.Confirmed;
+        }
+    }
+
+    internal sealed class SetsRefundInLambda(DataAccess.Data.Booking booking)
+    {
+        public Action Make() => () => booking.RefundState = DataAccess.Data.RefundState.Refunded;
+    }
+
+    internal sealed class CreatesBooking
+    {
+        public object Make() => new DataAccess.Data.Booking();
+    }
+
+    internal sealed class WritesHistory
+    {
+        public object Make() => new DataAccess.Data.BookingStatusChange();
+    }
+
+    internal sealed class OnlyReads(DataAccess.Data.Booking booking)
+    {
+        public bool Paid() => booking.Status == DataAccess.Data.BookingStatus.Confirmed && booking.PaymentReceivedUtc is not null;
+    }
+}

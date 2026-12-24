@@ -96,6 +96,9 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             problem.Extensions["errors"] = errors;
         if (appException?.BookingId is { } bookingId)
             problem.Extensions["bookingId"] = bookingId;
+        if (appException?.CurrentStatus is { } currentStatus)
+            // The same camelCase word as the contract enum, whatever the serializer options of the host.
+            problem.Extensions["currentStatus"] = char.ToLowerInvariant(currentStatus.ToString()[0]) + currentStatus.ToString()[1..];
         Problems.Enrich(problem, httpContext);
         // The clients written before the new contract read "errorMessage". Remove with them (slices 1 and 2).
         problem.Extensions["errorMessage"] = status >= StatusCodes.Status500InternalServerError
