@@ -12,14 +12,19 @@ namespace HotelManagementSystem.UnitTests.Setup;
 internal static class SetupHost
 {
     public static ServiceProvider Create(string connectionString, Dictionary<string, string?>? settings = null,
-        CapturedLog? log = null, params IUpgradeStep[] steps)
+        CapturedLog? log = null, params IUpgradeStep[] steps) =>
+        Create(connectionString, settings, TimeProvider.System, log, steps);
+
+    /// <summary>The same, with a clock of the test's choosing (the bookings step reads each hotel's today).</summary>
+    public static ServiceProvider Create(string connectionString, Dictionary<string, string?>? settings,
+        TimeProvider time, CapturedLog? log = null, params IUpgradeStep[] steps)
     {
         var values = settings ?? [];
         values["ConnectionStrings:DBCS"] = connectionString;
 
         var services = new ServiceCollection()
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(values).Build())
-            .AddSingleton(TimeProvider.System)
+            .AddSingleton(time)
             .AddLogging(logging =>
             {
                 if (log is not null)
@@ -59,4 +64,10 @@ internal sealed class CapturedLog : ILoggerProvider, ILogger
     public void Dispose()
     {
     }
+}
+
+/// <summary>A clock that stands still.</summary>
+internal sealed class FixedTime(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
 }

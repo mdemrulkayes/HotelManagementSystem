@@ -88,8 +88,7 @@ public sealed class RoomAdminService(IDbContextFactory<CoreDbContext> contexts, 
             r.RowVersion,
         }).SingleOrDefaultAsync(ct) ?? throw NotFound();
 
-        // Bookings still use the old table; slice 4 renames it and this line follows.
-        var hasBookings = await db.RoomOrderDetails.AnyAsync(o => o.RoomId == id, ct);
+        var hasBookings = await db.Bookings.AnyAsync(o => o.RoomId == id, ct);
         return new RoomEdit(room.Id, room.HotelId, room.Name, room.RoomTypeId, room.AmenityIds, room.Occupancy,
             room.RegularRate, room.SqrFt, room.Details,
             room.Files.Select(f => new RoomImage(f, images.UrlFor(f))).ToList(), hasBookings,
@@ -182,7 +181,7 @@ public sealed class RoomAdminService(IDbContextFactory<CoreDbContext> contexts, 
         errors.ThrowIfAny();
 
         if (room is not null && room.HotelId != input.HotelId
-            && await db.RoomOrderDetails.AnyAsync(o => o.RoomId == room.Id, ct))
+            && await db.Bookings.AnyAsync(o => o.RoomId == room.Id, ct))
             throw new AppException(ErrorCodes.NotAllowed, "A room with bookings cannot move to another hotel.");
 
         if (room is null)

@@ -467,10 +467,7 @@ public sealed class RoomAdminTests : IAsyncLifetime
             entered.SetResult();
             await release.Task;
             // A checkout takes the room: a booking row appears under the lock.
-            locked.Db.RoomOrderDetails.Add(new RoomOrderDetails
-            {
-                UserId = "guest-1", StripeSessionId = "cs_1", RoomId = id, Name = "Ann", Email = "a@example.test", TotalCost = 1,
-            });
+            locked.Db.Bookings.Add(CatalogData.NewBooking(id, "cs_1"));
             await locked.Db.SaveChangesAsync(ct);
             return 0;
         }, Token);
@@ -515,10 +512,7 @@ public sealed class RoomAdminTests : IAsyncLifetime
             {
                 // The checkout reads the hotel under the lock and books it.
                 var hotelId = await locked.Db.HotelRooms.Where(r => r.Id == id).Select(r => r.HotelId).SingleAsync(ct);
-                locked.Db.RoomOrderDetails.Add(new RoomOrderDetails
-                {
-                    UserId = "g", StripeSessionId = $"cs_{round}", RoomId = id, Name = "A", Email = "a@e.test", TotalCost = 1,
-                });
+                locked.Db.Bookings.Add(CatalogData.NewBooking(id, $"cs_{round}"));
                 await locked.Db.SaveChangesAsync(ct);
                 return hotelId;
             }, Token), Token);
@@ -578,7 +572,7 @@ public sealed class RoomAdminTests : IAsyncLifetime
         var room = await db.HotelRooms.SingleAsync(r => r.Id == id, Token);
         Assert.True(room.IsDeleted);
         Assert.Equal("admin-1", room.DeletedBy);
-        Assert.Equal(1, await db.RoomOrderDetails.CountAsync(o => o.RoomId == id, Token));
+        Assert.Equal(1, await db.Bookings.CountAsync(o => o.RoomId == id, Token));
     }
 
     [Fact]

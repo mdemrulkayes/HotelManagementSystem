@@ -19,7 +19,6 @@ public sealed class MappingTests
         Details = "Sea view",
         SqrFt = 300,
         IsActive = true,
-        IsBooked = true,
         CreatedBy = "u1",
         CreatedDate = Day,
         UpdatedBy = "u2",
@@ -34,7 +33,7 @@ public sealed class MappingTests
 
         Assert.Equal((7, "Blue", 2, 99.5m, "Sea view", 300m),
             (dto.Id, dto.Name, dto.Occupancy, dto.RegularRate, dto.Details, dto.SqrFt));
-        Assert.Equal((true, true, false), (dto.IsActive, dto.IsBooked, dto.IsDeleted));
+        Assert.Equal((true, false, false), (dto.IsActive, dto.IsBooked, dto.IsDeleted));
         Assert.Equal(("u1", Day, "u2", Day.AddDays(1)),
             (dto.CreatedBy, dto.CreatedDate, dto.UpdatedBy, dto.UpdatedDate));
         var image = Assert.Single(dto.HotelRoomImages!);
@@ -55,7 +54,7 @@ public sealed class MappingTests
             Details = "Sea view",
             SqrFt = 300,
             IsActive = true,
-            IsBooked = true,
+            IsBooked = false,
         }, form, strict: true);
     }
 
@@ -79,8 +78,7 @@ public sealed class MappingTests
 
         Assert.Equal((7, "Green", 4, 120m, "Garden", 400m),
             (room.Id, room.Name, room.Occupancy, room.RegularRate, room.Details, room.SqrFt));
-        // The form cannot release a booked room.
-        Assert.Equal((false, true), (room.IsActive, room.IsBooked));
+        Assert.False(room.IsActive);
         Assert.Equal(("u1", Day), (room.CreatedBy, room.CreatedDate));
         Assert.Equal("http://x/a.jpg", Assert.Single(room.HotelRoomImages).LegacyUrl);
     }
@@ -103,7 +101,8 @@ public sealed class MappingTests
         }.ToNewOrder();
 
         Assert.Equal(0, order.Id);
-        Assert.False(order.IsPaymentSuccessful);
+        Assert.Null(order.PaymentReceivedUtc);
+        Assert.Null(order.LegacyIsPaid);
         var shown = order.ToDto();
         Assert.Equal(("u1", "cs_1", Day, Day.AddDays(2)),
             (shown.UserId, shown.StripeSessionId, shown.CheckInDate, shown.CheckOutDate));

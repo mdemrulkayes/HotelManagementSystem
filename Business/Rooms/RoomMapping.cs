@@ -16,7 +16,7 @@ public static class RoomMapping
         Details = room.Details ?? "",
         SqrFt = room.SqrFt,
         IsActive = room.IsActive,
-        IsBooked = room.IsBooked,
+        IsBooked = false,
         IsDeleted = room.IsDeleted,
         CreatedBy = room.CreatedBy,
         CreatedDate = room.CreatedDate,

@@ -118,7 +118,8 @@ internal static partial class Database
         return rows;
     }
 
-    private static async Task<List<string>> LinesAsync(string connectionString, string sql,
+    /// <summary>The rows of a query as sorted text.</summary>
+    public static async Task<List<string>> LinesAsync(string connectionString, string sql,
         Func<string, bool>? keepColumn = null)
     {
         await using var connection = await OpenAsync(connectionString);

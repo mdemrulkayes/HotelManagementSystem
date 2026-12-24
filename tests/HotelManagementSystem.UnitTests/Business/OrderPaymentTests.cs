@@ -26,7 +26,7 @@ public sealed class OrderPaymentTests
         Assert.Equal(200, order.GetProperty("totalCost").GetInt64());
         Assert.False(order.GetProperty("isPaymentSuccessful").GetBoolean());
         await using var db = shop.Database.Context();
-        var stored = await db.RoomOrderDetails.SingleAsync(Token);
+        var stored = await db.Bookings.SingleAsync(Token);
         Assert.Equal(await db.Users.Where(u => u.Email == "ann@example.test").Select(u => u.Id).SingleAsync(Token),
             stored.UserId);
     }
@@ -43,8 +43,9 @@ public sealed class OrderPaymentTests
 
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (first.StatusCode, second.StatusCode));
         await using var db = shop.Database.Context();
-        Assert.True((await db.RoomOrderDetails.SingleAsync(Token)).IsPaymentSuccessful);
-        Assert.True((await db.HotelRooms.SingleAsync(Token)).IsBooked);
+        var booking = await db.Bookings.SingleAsync(Token);
+        Assert.NotNull(booking.PaymentReceivedUtc);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
     }
 
     [Theory]
@@ -235,7 +236,7 @@ public sealed class OrderPaymentTests
         {
             var id = (await OrderAsync(Ann, sessionId)).GetProperty("id").GetInt32();
             await using var db = Database.Context();
-            var userId = await db.RoomOrderDetails.Where(o => o.Id == id).Select(o => o.UserId).SingleAsync(Token);
+            var userId = await db.Bookings.Where(o => o.Id == id).Select(o => o.UserId!).SingleAsync(Token);
             Sessions[sessionId] = new CheckoutSessionState(sessionId, userId, "paid", 20_000, "usd");
             return id;
         }
@@ -246,8 +247,8 @@ public sealed class OrderPaymentTests
         public async Task AssertUnpaidAsync()
         {
             await using var db = Database.Context();
-            Assert.DoesNotContain(await db.RoomOrderDetails.ToListAsync(Token), o => o.IsPaymentSuccessful);
-            Assert.False((await db.HotelRooms.SingleAsync(Token)).IsBooked);
+            Assert.DoesNotContain(await db.Bookings.ToListAsync(Token), o => o.PaymentReceivedUtc is not null);
+            Assert.All(await db.Bookings.ToListAsync(Token), o => Assert.Equal(BookingStatus.Pending, o.Status));
         }
 
         public async ValueTask DisposeAsync()

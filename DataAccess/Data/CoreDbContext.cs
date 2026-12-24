@@ -24,6 +24,8 @@ namespace DataAccess.Data
             builder.ApplyConfiguration(new RoomAmenityConfiguration());
             builder.ApplyConfiguration(new HotelRoomConfiguration());
             builder.ApplyConfiguration(new HotelRoomImageConfiguration());
+            builder.ApplyConfiguration(new BookingConfiguration());
+            builder.ApplyConfiguration(new BookingStatusChangeConfiguration());
             builder.ApplyConfiguration(new UpgradeRunConfiguration());
         }
 
@@ -33,7 +35,8 @@ namespace DataAccess.Data
         public DbSet<RoomAmenity> RoomAmenities { get; set; } = null!;
         public DbSet<HotelRoom> HotelRooms { get; set; } = null!;
         public DbSet<HotelRoomImage> HotelRoomImages { get; set; } = null!;
-        public DbSet<RoomOrderDetails> RoomOrderDetails { get; set; } = null!;
+        public DbSet<Booking> Bookings { get; set; } = null!;
+        public DbSet<BookingStatusChange> BookingStatusChanges { get; set; } = null!;
         public DbSet<UpgradeRun> UpgradeRuns { get; set; } = null!;
     }
 }

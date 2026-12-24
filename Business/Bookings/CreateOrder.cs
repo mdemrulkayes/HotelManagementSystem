@@ -38,11 +38,11 @@ public sealed class CreateOrder(IDbContextFactory<CoreDbContext> contexts)
         var order = request.ToNewOrder();
         // Who booked and what it costs never come from the caller.
         order.UserId = actor.UserId;
-        order.Name = guest.Name ?? actor.Name;
-        order.Email = guest.Email ?? "";
-        order.TotalCost = Convert.ToInt64(rate * nights);
+        order.GuestName = guest.Name ?? actor.Name;
+        order.GuestEmail = guest.Email ?? "";
+        order.Total = order.Subtotal = Convert.ToInt64(rate * nights);
 
-        db.RoomOrderDetails.Add(order);
+        db.Bookings.Add(order);
         await db.SaveChangesAsync(ct);
 
         return order.ToDto();

@@ -102,7 +102,7 @@ public sealed class CatalogueSqlServerTests : IAsyncLifetime
         await using var db = Context();
         Assert.Empty(await db.Hotels.ToListAsync(Token));
         Assert.Empty(await db.RoomTypes.ToListAsync(Token));
-        Assert.Equal(["catalogue", "identity"],
+        Assert.Equal(["bookings", "catalogue", "identity"],
             await db.UpgradeRuns.Select(run => run.Step).OrderBy(step => step).ToListAsync(Token));
         Assert.Contains("Nothing needed attention.", Report);
     }
@@ -244,7 +244,7 @@ public sealed class CatalogueSqlServerTests : IAsyncLifetime
             });
         });
         Assert.True(rooms.Select(r => r.HotelId).Distinct().Count() == 2);
-        Assert.Equal(["catalogue", "demo-seed", "identity"],
+        Assert.Equal(["bookings", "catalogue", "demo-seed", "identity"],
             await db.UpgradeRuns.Select(run => run.Step).OrderBy(step => step).ToListAsync(Token));
         Assert.Contains("Demo data added: 2 hotels, 4 rooms, 6 photo files", Report);
     }

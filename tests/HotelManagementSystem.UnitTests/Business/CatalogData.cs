@@ -73,13 +73,17 @@ internal static class CatalogData
     public static async Task BookingAsync(SqlDatabase database, int roomId)
     {
         await using var db = database.Context();
-        db.RoomOrderDetails.Add(new RoomOrderDetails
-        {
-            UserId = "guest-1", StripeSessionId = "cs_test_1", RoomId = roomId, Name = "Ann", Email = "ann@example.test",
-            TotalCost = 100,
-        });
+        db.Bookings.Add(NewBooking(roomId, "cs_test_1"));
         await db.SaveChangesAsync();
     }
+
+    /// <summary>A valid Pending booking of a room, with no account.</summary>
+    public static Booking NewBooking(int roomId, string sessionId) => new()
+    {
+        StripeSessionId = sessionId, RoomId = roomId, GuestName = "Ann", GuestEmail = "ann@example.test",
+        CheckIn = new DateOnly(2027, 1, 10), CheckOut = new DateOnly(2027, 1, 11), Subtotal = 100, Total = 100,
+        Status = BookingStatus.Pending, CancellationWindowDays = 2,
+    };
 
     /// <summary>A real image store on a throwaway folder.</summary>
     public sealed class Images : IDisposable

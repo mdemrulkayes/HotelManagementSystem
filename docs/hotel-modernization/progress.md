@@ -44,8 +44,10 @@ Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check
 
 | Task | State | Files being edited |
 |---|---|---|
-| 4.1 Bookings schema and upgrade step | Running (`database-engineer`, main tree) | `DataAccess/**`, `UnitTests/Setup/**` |
-| 4.2 Booking use cases; 4.3 Stripe payments; 4.4 guest pages; 4.5 settings; 4.6 tests | Waiting | |
+| 4.1 Bookings schema and upgrade step | Done. Lead: migration and step read, 547 of 547 unit tests with SQL Server, 6 of 6 upgrade tests. Integration tests that query `RoomOrderDetails` in SQL (`UpgradedApiTests`, `PermissionMatrixTests`) fail until 4.6 | |
+| 4.2 Contracts, `BookingRules`, `IPaymentGateway`, search dates, quote, checkout, booking | Running (`backend-engineer-api`, main tree) | `Common/**`, `Business/**` except `Payments`, `Api/Controllers/**`, `UnitTests/Business`, `UnitTests/Architecture` |
+| 4.3 Stripe gateway, payment use cases, webhook, hold worker; 4.4 guest pages | After 4.2, in parallel | |
+| 4.5 Settings, Stripe CLI profile; 4.6 tests, security review, hands-on test | Waiting | |
 
 Slice 4 also deletes the old room code that only the old checkout still uses: `api/hotelrooms`, `Business/Core`, `Business/Persistence`, `RoomMapping`, `HotelRoomDTO` and its image and request types.
 

@@ -16,7 +16,7 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224065618_Catalogue";
+    public override string LastMigrationId => "20261224081058_Bookings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -127,6 +127,208 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Users");
             });
 
+        modelBuilder.Entity("DataAccess.Data.Booking", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<int>("CancellationWindowDays")
+                    .HasColumnType("int");
+
+                b.Property<DateOnly>("CheckIn")
+                    .HasColumnType("date");
+
+                b.Property<DateOnly>("CheckOut")
+                    .HasColumnType("date");
+
+                b.Property<string>("CheckoutUrl")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime?>("CreatedUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("GuestEmail")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("GuestName")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<int?>("Guests")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("HoldExpiresUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<bool?>("LegacyIsPaid")
+                    .HasColumnType("bit");
+
+                b.Property<string>("LegacyUserId")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<bool>("NeedsReview")
+                    .HasColumnType("bit");
+
+                b.Property<decimal?>("NightlyRate")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("decimal(18,2)");
+
+                b.Property<string>("PaymentIntentId")
+                    .HasMaxLength(255)
+                    .HasColumnType("nvarchar(255)");
+
+                b.Property<DateTime?>("PaymentReceivedUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime?>("PaymentSettledUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("RefundAttempt")
+                    .HasColumnType("int")
+                    .HasDefaultValue(0);
+
+                b.Property<string>("RefundFailureReason")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<string>("RefundId")
+                    .HasMaxLength(255)
+                    .HasColumnType("nvarchar(255)");
+
+                b.Property<DateTime?>("RefundNextTryUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<byte>("RefundState")
+                    .HasColumnType("tinyint");
+
+                b.Property<int>("RefundTries")
+                    .HasColumnType("int")
+                    .HasDefaultValue(0);
+
+                b.Property<string>("ReviewNote")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<int>("RoomId")
+                    .HasColumnType("int");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<byte>("Status")
+                    .HasColumnType("tinyint");
+
+                b.Property<string>("StripeSessionId")
+                    .HasMaxLength(255)
+                    .HasColumnType("nvarchar(255)");
+
+                b.Property<decimal>("Subtotal")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("decimal(18,2)");
+
+                b.Property<decimal>("Tax")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("decimal(18,2)");
+
+                b.Property<decimal>("TaxPercent")
+                    .HasPrecision(5, 2)
+                    .HasColumnType("decimal(5,2)");
+
+                b.Property<decimal>("Total")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("decimal(18,2)");
+
+                b.Property<string>("UserId")
+                    .HasMaxLength(450)
+                    .HasColumnType("nvarchar(450)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HoldExpiresUtc")
+                    .HasFilter("[PaymentSettledUtc] IS NULL");
+
+                b.HasIndex("PaymentIntentId")
+                    .IsUnique()
+                    .HasFilter("[PaymentIntentId] IS NOT NULL");
+
+                b.HasIndex("RefundId")
+                    .IsUnique()
+                    .HasFilter("[RefundId] IS NOT NULL");
+
+                b.HasIndex("StripeSessionId");
+
+                b.HasIndex("RefundState", "RefundNextTryUtc")
+                    .HasFilter("[RefundState] = 1");
+
+                b.HasIndex("Status", "HoldExpiresUtc");
+
+                b.HasIndex("UserId", "Id")
+                    .IsDescending(false, true);
+
+                var index = b.HasIndex("RoomId", "CheckIn", "CheckOut");
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index, new[] { "Status", "HoldExpiresUtc" });
+
+                b.ToTable("Bookings", t =>
+                    {
+                        t.HasCheckConstraint("CK_Bookings_Amounts", "([Subtotal] >= 0 AND [Tax] >= 0 AND ([NightlyRate] IS NULL OR [NightlyRate] >= 0)) OR [LegacyIsPaid] IS NOT NULL");
+
+                        t.HasCheckConstraint("CK_Bookings_Dates", "[CheckOut] > [CheckIn] OR [LegacyIsPaid] IS NOT NULL");
+
+                        t.HasCheckConstraint("CK_Bookings_Guests", "[Guests] IS NULL OR [Guests] > 0");
+
+                        t.HasCheckConstraint("CK_Bookings_RefundState", "[RefundState] BETWEEN 0 AND 3");
+
+                        t.HasCheckConstraint("CK_Bookings_Status", "[Status] BETWEEN 0 AND 6");
+
+                        t.HasCheckConstraint("CK_Bookings_TaxPercent", "[TaxPercent] BETWEEN 0 AND 100");
+
+                        t.HasCheckConstraint("CK_Bookings_Total", "[Total] = [Subtotal] + [Tax]");
+                    });
+            });
+
+        modelBuilder.Entity("DataAccess.Data.BookingStatusChange", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("ActorName")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("nvarchar(256)");
+
+                b.Property<string>("ActorUserId")
+                    .HasMaxLength(450)
+                    .HasColumnType("nvarchar(450)");
+
+                b.Property<DateTime>("AtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("BookingId")
+                    .HasColumnType("int");
+
+                b.Property<byte?>("RefundState")
+                    .HasColumnType("tinyint");
+
+                b.Property<byte?>("Status")
+                    .HasColumnType("tinyint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BookingId", "Id");
+
+                b.ToTable("BookingStatusChanges");
+            });
+
         modelBuilder.Entity("DataAccess.Data.Hotel", b =>
             {
                 var id = b.Property<int>("Id")
@@ -141,12 +343,10 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("nvarchar(500)");
 
                 b.Property<int>("CancellationWindowDays")
-                    .ValueGeneratedOnAdd()
                     .HasColumnType("int")
                     .HasDefaultValue(2);
 
                 b.Property<bool>("IsActive")
-                    .ValueGeneratedOnAdd()
                     .HasColumnType("bit")
                     .HasDefaultValue(true);
 
@@ -216,9 +416,6 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("int");
 
                 b.Property<bool>("IsActive")
-                    .HasColumnType("bit");
-
-                b.Property<bool>("IsBooked")
                     .HasColumnType("bit");
 
                 b.Property<bool>("IsDeleted")
@@ -311,52 +508,6 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AmenityId");
 
                 b.ToTable("RoomAmenities");
-            });
-
-        modelBuilder.Entity("DataAccess.Data.RoomOrderDetails", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("int");
-
-                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
-
-                b.Property<DateTime>("CheckInDate")
-                    .HasColumnType("datetime2");
-
-                b.Property<DateTime>("CheckOutDate")
-                    .HasColumnType("datetime2");
-
-                b.Property<string>("Email")
-                    .IsRequired()
-                    .HasColumnType("nvarchar(max)");
-
-                b.Property<bool>("IsPaymentSuccessful")
-                    .HasColumnType("bit");
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasColumnType("nvarchar(max)");
-
-                b.Property<int>("RoomId")
-                    .HasColumnType("int");
-
-                b.Property<string>("StripeSessionId")
-                    .IsRequired()
-                    .HasColumnType("nvarchar(max)");
-
-                b.Property<long>("TotalCost")
-                    .HasColumnType("bigint");
-
-                b.Property<string>("UserId")
-                    .IsRequired()
-                    .HasColumnType("nvarchar(max)");
-
-                b.HasKey("Id");
-
-                b.HasIndex("RoomId");
-
-                b.ToTable("RoomOrderDetails");
             });
 
         modelBuilder.Entity("DataAccess.Data.RoomType", b =>
@@ -536,6 +687,33 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AspNetUserTokens");
             });
 
+        modelBuilder.Entity("DataAccess.Data.Booking", b =>
+            {
+                b.HasOne("DataAccess.Data.HotelRoom", "Room")
+                    .WithMany()
+                    .HasForeignKey("RoomId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("DataAccess.Data.ApplicationUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Room");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.BookingStatusChange", b =>
+            {
+                b.HasOne("DataAccess.Data.Booking", "Booking")
+                    .WithMany("StatusChanges")
+                    .HasForeignKey("BookingId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Booking");
+            });
+
         modelBuilder.Entity("DataAccess.Data.HotelRoom", b =>
             {
                 b.HasOne("DataAccess.Data.Hotel", "Hotel")
@@ -583,17 +761,6 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Amenity");
 
                 b.Navigation("Room");
-            });
-
-        modelBuilder.Entity("DataAccess.Data.RoomOrderDetails", b =>
-            {
-                b.HasOne("DataAccess.Data.HotelRoom", "HotelRoom")
-                    .WithMany()
-                    .HasForeignKey("RoomId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("HotelRoom");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -650,6 +817,11 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("DataAccess.Data.Amenity", b =>
             {
                 b.Navigation("RoomAmenities");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.Booking", b =>
+            {
+                b.Navigation("StatusChanges");
             });
 
         modelBuilder.Entity("DataAccess.Data.Hotel", b =>

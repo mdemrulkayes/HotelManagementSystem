@@ -78,7 +78,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
 
         Assert.Equal(applied, await db.Database.GetAppliedMigrationsAsync(Token));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Token));
-        Assert.Equal(["catalogue", "identity"], await StepsAsync(db));
+        Assert.Equal(["bookings", "catalogue", "identity"], await StepsAsync(db));
         Assert.Contains("No account held the old Admin or Developer role.", await ReportAsync());
     }
 
@@ -92,7 +92,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
 
         Assert.Equal(SetupExitCode.BackupRequired, await SetupHost.RunAsync(refused));
         await using var db = Context();
-        Assert.Equal(3, (await db.Database.GetPendingMigrationsAsync(Token)).Count());
+        Assert.Equal(4, (await db.Database.GetPendingMigrationsAsync(Token)).Count());
         Assert.Contains("BACKUP DATABASE", log.Text);
 
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(confirmed));
@@ -116,7 +116,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(1, done.Runs);
         Assert.Equal(2, skipped.Runs);
         await using var db = Context();
-        Assert.Equal(["catalogue", "done", "identity"], await StepsAsync(db));
+        Assert.Equal(["bookings", "catalogue", "done", "identity"], await StepsAsync(db));
         Assert.Contains("- a line", await File.ReadAllTextAsync(Path.Combine(_reports, "upgrade-report.md"), Token));
     }
 
@@ -130,12 +130,12 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(SetupExitCode.Failed, await SetupHost.RunAsync(services));
         Assert.Contains("upgrade step 'failing'", log.Text);
         await using var db = Context();
-        Assert.Equal(["catalogue", "first", "identity"], await StepsAsync(db));
+        Assert.Equal(["bookings", "catalogue", "first", "identity"], await StepsAsync(db));
         Assert.Empty(await db.Amenities.ToListAsync(Token));
 
         failing.Fail = false;
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
-        Assert.Equal(["catalogue", "failing", "first", "identity"], await StepsAsync(db));
+        Assert.Equal(["bookings", "catalogue", "failing", "first", "identity"], await StepsAsync(db));
         Assert.Single(await db.Amenities.ToListAsync(Token));
     }
 
@@ -149,11 +149,12 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
 
         var upgraded = await SnapshotAsync();
-        foreach (var table in before.Keys.Where(table => table != "__EFMigrationsHistory"))
+        foreach (var table in before.Keys.Where(table => table is not ("__EFMigrationsHistory" or "RoomOrderDetails")))
         {
             // Every row and value stays; only the two secrets are gone, and the catalogue columns are new.
             var expected = before[table].Select(row => row
                 .Where(value => table != "Users" || value.Key is not ("PasswordHash" or "RefreshToken"))
+                .Where(value => !(table == "HotelRooms" && value.Key == "IsBooked"))
                 .Select(value => table == "HotelRoomImages" && value.Key == "RoomImageUrl"
                     ? new KeyValuePair<string, object>("LegacyUrl", value.Value)
                     : value)
@@ -165,7 +166,28 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         }
 
         Assert.Equal((12, 7, 16, 6), (upgraded["Users"].Count, upgraded["HotelRooms"].Count,
-            upgraded["RoomOrderDetails"].Count, upgraded["HotelRoomImages"].Count));
+            upgraded["Bookings"].Count, upgraded["HotelRoomImages"].Count));
+        Assert.DoesNotContain("RoomOrderDetails", upgraded.Keys);
+
+        // The old orders keep every value under the new names, and each is settled.
+        var accounts = before["Users"].Select(user => (string)user["Id"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        object? Null(object value) => value is DBNull ? null : value;
+        Assert.Equal(
+            before["RoomOrderDetails"].Select(o => (o["Id"], accounts.Contains((string)o["UserId"]) ? o["UserId"] : null,
+                accounts.Contains((string)o["UserId"]) ? null : o["UserId"], o["RoomId"], o["StripeSessionId"],
+                o["CheckInDate"], o["CheckOutDate"], Convert.ToDecimal(o["TotalCost"]), o["IsPaymentSuccessful"],
+                o["Name"], o["Email"])),
+            upgraded["Bookings"].Select(b => (b["Id"], Null(b["UserId"]), Null(b["LegacyUserId"]), b["RoomId"],
+                b["StripeSessionId"], b["CheckIn"], b["CheckOut"], (decimal)b["Total"], b["LegacyIsPaid"],
+                b["GuestName"], b["GuestEmail"])));
+        Assert.All(upgraded["Bookings"], b =>
+        {
+            Assert.Equal(((decimal)b["Total"], 0m, 0m, 2), ((decimal)b["Subtotal"], (decimal)b["Tax"],
+                (decimal)b["TaxPercent"], (int)b["CancellationWindowDays"]));
+            Assert.NotEqual((byte)0, (byte)b["Status"]);
+            Assert.IsNotType<DBNull>(b["PaymentSettledUtc"]);
+            Assert.IsType<DBNull>(b["PaymentReceivedUtc"]);
+        });
         Assert.DoesNotContain("PasswordHash", upgraded["Users"][0].Keys);
         Assert.DoesNotContain("RefreshToken", upgraded["Users"][0].Keys);
         await using var db = Context();
@@ -200,7 +222,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
         await using var db = Context();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Token));
-        Assert.Equal(["catalogue", "identity"], await StepsAsync(db));
+        Assert.Equal(["bookings", "catalogue", "identity"], await StepsAsync(db));
     }
 
     [Fact]
@@ -222,7 +244,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         await ExecuteAsync("DROP TRIGGER dbo.Blocker");
         // Nothing is pending any more, so no backup confirmation is asked.
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
-        Assert.Equal(["catalogue", "identity"], await StepsAsync(db));
+        Assert.Equal(["bookings", "catalogue", "identity"], await StepsAsync(db));
         Assert.Contains("admin@example.test", await ReportAsync());
         Assert.DoesNotContain("admin@example.test", log.Text);
     }

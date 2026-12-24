@@ -25,7 +25,6 @@ namespace DataAccess.Data
         [Required(ErrorMessage = "Please enter room size")]
         public decimal SqrFt { get; set; }
         public bool IsActive { get; set; } = true;
-        public bool IsBooked { get; set; } = false;
         public bool IsDeleted { get; set; } = false;
         public string? CreatedBy { get; set; }
         public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
