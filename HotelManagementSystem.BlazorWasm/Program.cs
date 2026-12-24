@@ -26,6 +26,7 @@ public class Program
         builder.Services.AddScoped<GuestAccount>();
         builder.Services.AddScoped(_ => new ProviderProbe(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }));
         builder.Services.AddScoped<IHotelRoomService, HotelRoomService>();
+        builder.Services.AddScoped<ICatalogService, CatalogService>();
         builder.Services.AddScoped<IStripePaymentService, StripePaymentService>();
         builder.Services.AddBlazoredLocalStorage();
 

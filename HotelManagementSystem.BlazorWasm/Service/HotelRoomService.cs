@@ -7,9 +7,6 @@ namespace HotelManagementSystem.BlazorWasm.Service;
 
 public class HotelRoomService(ApiClient api, SessionMonitor session) : IHotelRoomService
 {
-    public async Task<IReadOnlyList<HotelRoomDTO>> GetHotelRooms() =>
-        await api.GetAsync<List<HotelRoomDTO>>("hotelrooms");
-
     public Task<HotelRoomDTO?> GetHotelRoomDetails(int roomId) =>
         session.RunAsync(() => api.GetAsync<HotelRoomDTO>($"hotelrooms/{roomId}"));
 

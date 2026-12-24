@@ -117,9 +117,53 @@
     color: var(--ink-muted);
 }
 
+/* Results: filters first in the document, in a left column from 1024px */
+.results-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    margin-top: var(--space-5);
+}
+
+.results {
+    min-width: 0;
+}
+
+.results-count {
+    color: var(--ink-muted);
+}
+
+.results-count:focus-visible {
+    outline-offset: 4px;
+}
+
+.room-amenities {
+    margin-top: var(--space-2);
+}
+
+.room-subtitle {
+    margin-top: var(--space-2);
+    color: var(--ink-muted);
+}
+
+.amenity-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--space-1) var(--space-4);
+    margin-top: var(--space-2);
+    padding-left: var(--space-5);
+}
+
+@media (min-width: 1024px) {
+    .results-layout {
+        grid-template-columns: 17rem minmax(0, 1fr);
+        align-items: start;
+    }
+}
+
 /* Room list */
 .room-list {
-    margin: var(--space-5) 0 0;
+    margin: var(--space-3) 0 0;
     padding: 0;
     list-style: none;
 }

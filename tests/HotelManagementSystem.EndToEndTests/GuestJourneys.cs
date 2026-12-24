@@ -36,7 +36,7 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
     {
         var page = await GuestPageAsync();
         // The stack is not broken on purpose: the browser gets the answer a failing API would give.
-        await page.RouteAsync("**/api/hotelrooms", route => route.FulfillAsync(new()
+        await page.RouteAsync("**/api/rooms**", route => route.FulfillAsync(new()
         {
             Status = 500,
             ContentType = "application/problem+json",

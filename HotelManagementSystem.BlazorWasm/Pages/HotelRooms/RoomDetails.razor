@@ -1,6 +1,7 @@
 @page "/hotel/room-details/{Id:int}"
 @attribute [Authorize(Roles = "User,Developer")]
 @inject IHotelRoomService Rooms
+@inject ICatalogService Catalog
 @inject IStripePaymentService Payments
 @inject GuestAccount Account
 @inject ILocalStorageService LocalStorage
@@ -9,11 +10,17 @@
 @using System.Net
 @using System.Globalization
 @using Blazored.LocalStorage
+@using Common.Contracts.Rooms
+@using RoomInfo = Common.Contracts.Rooms.RoomDetails
 
-<PageTitle>@(_room?.Name ?? "Room") - Hotel Reservations</PageTitle>
+<PageTitle>@(_info?.Name ?? "Room") - Hotel Reservations</PageTitle>
 
 <p><a class="back-link" href="hotel/rooms"><Icon Name="IconName.ChevronLeft" Size="16" />Back to rooms</a></p>
-<h1>@(_room?.Name ?? "Room")</h1>
+<h1>@(_info?.Name ?? "Room")</h1>
+@if (_info is not null)
+{
+    <p class="room-subtitle">@_info.HotelName, @_info.HotelAddress</p>
+}
 
 @if (_loadError is { Status: HttpStatusCode.NotFound })
 {
@@ -25,7 +32,7 @@ else if (_loadError is not null)
 {
     <ErrorState Message="@_loadError.Message" ReferenceId="@_loadError.ReferenceId" OnRetry="LoadAsync" />
 }
-else if (_room is null)
+else if (_info is null)
 {
     <LoadingState What="the room" OnRetry="LoadAsync">
         <div class="room-detail">
@@ -42,66 +49,94 @@ else
 {
     <div class="room-detail">
         <div class="room-gallery">
-            <Gallery Images="_images" RoomName="@_room.Name" />
+            <Gallery Images="_images" RoomName="@_info.Name" />
         </div>
 
         <section class="panel booking" aria-labelledby="stay-heading">
             <h2 id="stay-heading">Your stay</h2>
-            @if (_checkoutError is not null)
+            @if (_bookingError is not null)
             {
-                <ErrorState Message="@_checkoutError.Message" ReferenceId="@_checkoutError.ReferenceId" />
+                <ErrorState Message="@_bookingError.Message" ReferenceId="@_bookingError.ReferenceId" OnRetry="LoadBookingAsync" />
             }
-            <EditForm Context="form" Model="_order" OnValidSubmit="CheckoutAsync" class="form">
-                <div class="field-pair">
-                    <Field Label="Check-in" Id="check-in">
-                        <InputDate TValue="DateTime" @attributes="context.Attributes" Value="_order.CheckInDate"
-                                   ValueChanged="SetCheckIn" ValueExpression="() => _order.CheckInDate" />
-                    </Field>
-                    <Field Label="Check-out" Id="check-out" Error="@(Nights < 1 ? "Choose a date after check-in." : null)">
-                        <InputDate @attributes="context.Attributes" @bind-Value="_order.CheckOutDate"
-                                   min="@_order.CheckInDate.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
-                    </Field>
-                </div>
-
-                <dl class="folio" aria-live="polite">
-                    <div>
-                        <dt>@Display.Count(Nights, "night") x @Display.Money(_room.RegularRate)</dt>
-                        <dd>@Display.Money(Total)</dd>
-                    </div>
-                    <div class="folio-total">
-                        <dt>Total</dt>
-                        <dd>@Display.Money(Total)</dd>
-                    </div>
-                </dl>
-
-                <dl class="booked-for">
-                    <dt>Booked for</dt>
-                    <dd>@Account.DisplayName</dd>
-                    <dd>@Account.Me?.Email</dd>
-                </dl>
-
-                @if (_room.IsBooked)
+            else if (_room is null)
+            {
+                <p role="status">Loading your booking options</p>
+            }
+            else
+            {
+                @if (_checkoutError is not null)
                 {
-                    <Banner Tone="Tone.Warning" Text="This room is booked and can't be reserved right now." />
+                    <ErrorState Message="@_checkoutError.Message" ReferenceId="@_checkoutError.ReferenceId" />
                 }
-                <Button Type="submit" Label="Continue to payment" Block="true" Busy="_busy" BusyLabel="Opening payment..."
-                        Disabled="_room.IsBooked || Nights < 1" />
-            </EditForm>
+                <EditForm Context="form" Model="_order" OnValidSubmit="CheckoutAsync" class="form">
+                    <div class="field-pair">
+                        <Field Label="Check-in" Id="check-in">
+                            <InputDate TValue="DateTime" @attributes="context.Attributes" Value="_order.CheckInDate"
+                                       ValueChanged="SetCheckIn" ValueExpression="() => _order.CheckInDate" />
+                        </Field>
+                        <Field Label="Check-out" Id="check-out" Error="@(Nights < 1 ? "Choose a date after check-in." : null)">
+                            <InputDate @attributes="context.Attributes" @bind-Value="_order.CheckOutDate"
+                                       min="@_order.CheckInDate.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+                        </Field>
+                    </div>
+
+                    <dl class="folio" aria-live="polite">
+                        <div>
+                            <dt>@Display.Count(Nights, "night") x @Display.Money(_room.RegularRate)</dt>
+                            <dd>@Display.Money(Total)</dd>
+                        </div>
+                        <div class="folio-total">
+                            <dt>Total</dt>
+                            <dd>@Display.Money(Total)</dd>
+                        </div>
+                    </dl>
+
+                    <dl class="booked-for">
+                        <dt>Booked for</dt>
+                        <dd>@Account.DisplayName</dd>
+                        <dd>@Account.Me?.Email</dd>
+                    </dl>
+
+                    @if (_room.IsBooked)
+                    {
+                        <Banner Tone="Tone.Warning" Text="This room is booked and can't be reserved right now." />
+                    }
+                    <Button Type="submit" Label="Continue to payment" Block="true" Busy="_busy" BusyLabel="Opening payment..."
+                            Disabled="_room.IsBooked || Nights < 1" />
+                </EditForm>
+            }
         </section>
 
         <section class="room-about" aria-labelledby="about-heading">
             <h2 id="about-heading">About this room</h2>
-            <p class="room-facts">Up to @Display.Count(_room.Occupancy, "guest"), @_room.SqrFt.ToString("0.##") sq ft</p>
-            <p class="room-description">@_room.Details</p>
+            <p class="room-facts">@_info.TypeName, up to @Display.Count(_info.Occupancy, "guest"), @_info.SizeSqFt.ToString("0.##", CultureInfo.InvariantCulture) sq ft</p>
+            <p class="room-description">@_info.Details</p>
+            <h3>Amenities</h3>
+            @if (_info.Amenities.Count == 0)
+            {
+                <p>No amenities are listed for this room.</p>
+            }
+            else
+            {
+                <ul class="amenity-list">
+                    @foreach (var amenity in _info.Amenities)
+                    {
+                        <li>@amenity</li>
+                    }
+                </ul>
+            }
         </section>
     </div>
 }
 
 @code {
+    // What the page shows comes from E6. The old record is kept for the booking panel only: it carries the booked flag.
+    private RoomInfo? _info;
     private HotelRoomDTO? _room;
     private RoomOrderDTO _order = new();
     private List<string> _images = [];
     private ApiException? _loadError;
+    private ApiException? _bookingError;
     private ApiException? _checkoutError;
     private bool _busy;
 
@@ -114,8 +149,10 @@ else
 
     private async Task LoadAsync()
     {
+        _info = null;
         _room = null;
         _loadError = null;
+        _bookingError = null;
         _checkoutError = null;
 
         var stay = await LocalStorage.ReadAsync<HomeModelVm>("InitialRoomBookingInfo");
@@ -133,15 +170,31 @@ else
 
         try
         {
-            var room = await Rooms.GetHotelRoomDetails(Id);
-            if (room is null) return;
+            var info = await Catalog.GetRoom(Id);
+            if (info is null) return;
 
-            _images = room.HotelRoomImages?.Select(i => i.RoomImageUrl ?? "").Where(u => u.Length > 0).ToList() ?? [];
-            _room = room;
+            _images = [.. info.ImageUrls.Where(u => u.Length > 0)];
+            _info = info;
         }
         catch (ApiException e)
         {
             _loadError = e;
+            return;
+        }
+
+        await LoadBookingAsync();
+    }
+
+    private async Task LoadBookingAsync()
+    {
+        _bookingError = null;
+        try
+        {
+            _room = await Rooms.GetHotelRoomDetails(Id);
+        }
+        catch (ApiException e)
+        {
+            _bookingError = e;
         }
     }
 

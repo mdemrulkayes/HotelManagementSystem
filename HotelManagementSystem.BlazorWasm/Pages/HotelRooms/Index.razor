@@ -1,102 +1,314 @@
 @page "/hotel/rooms"
-@inject IHotelRoomService Rooms
+@inject ICatalogService Catalog
 @inject GuestAccount Account
 @inject ILocalStorageService LocalStorage
+@inject NavigationManager Navigation
 @inject TimeProvider Clock
+@using System.Globalization
+@using System.Net
 @using Blazored.LocalStorage
+@using RoomSearch = Common.Contracts.Rooms.RoomSearch
+@using RoomSearchResult = Common.Contracts.Rooms.RoomSearchResult
 
 <PageTitle>Rooms - Hotel Reservations</PageTitle>
 
-<PageHeader Title="Rooms" Lede="@Lede" />
+<PageHeader Title="Rooms" />
 
 <div class="panel">
     <StaySearch Stay="_stay" SubmitLabel="Update dates" OnSearch="UpdateStayAsync" />
 </div>
 
-@if (_error is not null)
-{
-    <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" OnRetry="LoadAsync" />
-}
-else if (_rooms is null)
-{
-    <LoadingState What="rooms" OnRetry="LoadAsync">
-        @for (var i = 0; i < 3; i++)
+<div class="results-layout">
+    <div class="results-filters">
+        <FilterPanel Options="_options" OptionsFailed="_optionsFailed" Values="_filters" OnApply="ApplyFiltersAsync"
+                     OnClear="ClearFiltersAsync" />
+    </div>
+
+    <div class="results" aria-busy="@(_loading ? "true" : null)">
+        @if (_problems.Count > 0)
         {
-            <div class="room-row">
-                <div class="skeleton arch arch-card"></div>
-                <div>
-                    <div class="skeleton skeleton-title"></div>
-                    <div class="skeleton skeleton-line"></div>
-                    <div class="skeleton skeleton-line"></div>
-                </div>
-            </div>
+            <Banner Tone="Tone.Danger" Title="Check your search">
+                <ul>
+                    @foreach (var problem in _problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
+            </Banner>
         }
-    </LoadingState>
-}
-else if (_rooms.Count == 0)
-{
-    <EmptyState Title="There are no rooms to book yet." Text="Please check back soon.">
-        <a class="btn btn-secondary" href="">Go to the home page</a>
-    </EmptyState>
-}
-else
-{
-    <ul class="room-list">
-        @foreach (var room in _rooms)
+        else if (_error is not null)
         {
-            <li class="room-row" @key="room.Id">
-                <RoomImage Src="@room.HotelRoomImages?.FirstOrDefault()?.RoomImageUrl" RoomName="@room.Name" Alt="" />
-                <div class="room-text">
-                    <h2>@room.Name</h2>
-                    <p class="room-facts">Up to @Display.Count(room.Occupancy, "guest"), @room.SqrFt.ToString("0.##") sq ft</p>
-                    <p class="room-details">@room.Details</p>
-                </div>
-                <div class="room-price">
-                    <p class="room-total">@Display.Money(room.RegularRate * _stay.Nights)</p>
-                    <p>@Display.Count(_stay.Nights, "night")</p>
-                    <p class="room-rate">@Display.Money(room.RegularRate) a night</p>
-                    <a class="btn btn-primary" href="@($"hotel/room-details/{room.Id}")">
-                        @(Account.IsSignedIn ? "View room" : "Sign in to view and book")<span class="visually-hidden">: @room.Name</span>
-                    </a>
-                </div>
-            </li>
+            <ErrorState Title="@(_error.Status == HttpStatusCode.BadRequest ? "Check your search" : null)"
+                        Message="@_error.Message" ReferenceId="@_error.ReferenceId"
+                        OnRetry="@(_error.Status == HttpStatusCode.BadRequest ? default : EventCallback.Factory.Create(this, SearchAsync))" />
         }
-    </ul>
-}
+        else if (_result is null)
+        {
+            <LoadingState What="rooms" OnRetry="SearchAsync">
+                @for (var i = 0; i < 3; i++)
+                {
+                    <div class="room-row">
+                        <div class="skeleton arch arch-card"></div>
+                        <div>
+                            <div class="skeleton skeleton-title"></div>
+                            <div class="skeleton skeleton-line"></div>
+                            <div class="skeleton skeleton-line"></div>
+                        </div>
+                    </div>
+                }
+            </LoadingState>
+        }
+        else if (!_result.AnyRoomsExist)
+        {
+            <EmptyState Title="There are no rooms to book yet." Text="Please check back soon.">
+                <a class="btn btn-secondary" href="">Go to the home page</a>
+            </EmptyState>
+        }
+        else if (_result.Rooms.Items.Count == 0 && _result.Rooms.TotalCount > 0)
+        {
+            <EmptyState Title="There are no rooms on this page.">
+                <Button Label="Show the first page" OnClick="_ => GoToPageAsync(1)" />
+            </EmptyState>
+        }
+        else if (_result.Rooms.Items.Count == 0)
+        {
+            @if (_filters.ActiveCount > 0)
+            {
+                <EmptyState Title="No rooms match your filters." Text="Try fewer filters. Your dates are kept.">
+                    <Button Label="Clear filters" OnClick="_ => ClearFiltersAsync()" />
+                </EmptyState>
+            }
+            else
+            {
+                <EmptyState Title="No rooms are listed for these dates." Text="Try other dates.">
+                    <a class="btn btn-primary" href="@Navigation.ToBaseRelativePath(Navigation.Uri)#check-in">Change dates</a>
+                </EmptyState>
+            }
+        }
+        else
+        {
+            <p class="results-count" role="status" tabindex="-1" @ref="_status">@Display.Count(_result.Rooms.TotalCount, "room") listed</p>
+            <ul class="room-list">
+                @foreach (var room in _result.Rooms.Items)
+                {
+                    <li class="room-row" @key="room.RoomId">
+                        <RoomImage Src="@room.ImageUrl" RoomName="@room.Name" Alt="" />
+                        <div class="room-text">
+                            <h2>@room.Name</h2>
+                            <p class="room-facts">@room.HotelName, @room.TypeName, up to @Display.Count(room.Occupancy, "guest")</p>
+                            @if (room.Amenities.Count > 0)
+                            {
+                                <p class="room-amenities">@string.Join(", ", room.Amenities)</p>
+                            }
+                        </div>
+                        <div class="room-price">
+                            <p class="room-total">@Display.Money(room.Total, room.Currency)</p>
+                            <p>@Display.Count(room.Nights, "night"), incl. tax</p>
+                            <p class="room-rate">@Display.Money(room.NightlyRate, room.Currency) a night</p>
+                            <a class="btn btn-primary" href="@($"hotel/room-details/{room.RoomId}")">
+                                @(Account.IsSignedIn ? "View room" : "Sign in to view and book")<span class="visually-hidden">: @room.Name</span>
+                            </a>
+                        </div>
+                    </li>
+                }
+            </ul>
+            <Pagination Page="_result.Rooms.Page" PageSize="_result.Rooms.PageSize" TotalCount="_result.Rooms.TotalCount"
+                        Label="Room pages" OnPageChanged="GoToPageAsync" />
+        }
+    </div>
+</div>
 
 @code {
+    private const string StayKey = "InitialRoomBookingInfo";
+
     private HomeModelVm _stay = new();
-    private IReadOnlyList<HotelRoomDTO>? _rooms;
+    private SearchOptions? _options;
+    private bool _optionsFailed;
+    private RoomSearchResult? _result;
     private ApiException? _error;
+    private List<string> _problems = [];
+    private RoomFilterValues _filters = new();
+    private int _page = 1;
+    private bool _loading;
+    private bool _focusStatus;
+    private string? _loadedKey;
+    private int _generation;
+    private ElementReference _status;
 
-    private string? Lede => _rooms is { Count: > 0 } ? $"{Display.Count(_rooms.Count, "room")} listed" : null;
+    [SupplyParameterFromQuery(Name = "hotelId")] public string? HotelIdText { get; set; }
+    [SupplyParameterFromQuery(Name = "typeId")] public string? TypeIdText { get; set; }
+    [SupplyParameterFromQuery(Name = "amenityIds")] public string[]? AmenityIdTexts { get; set; }
+    [SupplyParameterFromQuery(Name = "maxRate")] public string? MaxRateText { get; set; }
+    [SupplyParameterFromQuery(Name = "guests")] public string? GuestsText { get; set; }
+    [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInText { get; set; }
+    [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutText { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public string? PageText { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         _stay = HomeModelVm.Tonight(Clock);
-        var stored = await LocalStorage.ReadAsync<HomeModelVm>("InitialRoomBookingInfo");
-        if (stored is { Nights: > 0 }) _stay = stored;
-
-        await LoadAsync();
+        _ = LoadOptionsAsync();
     }
 
-    private async Task LoadAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        _error = null;
-        _rooms = null;
+        // The address is the state: any change of it, from a click, Back or a pasted link, comes through here.
+        var key = string.Join('|', HotelIdText, TypeIdText, string.Join(',', AmenityIdTexts ?? []), MaxRateText,
+            GuestsText, CheckInText, CheckOutText, PageText);
+        if (key == _loadedKey) return;
+        _loadedKey = key;
+
+        _problems = ReadAddress();
+        if (_problems.Count == 0) await SearchAsync();
+        else
+        {
+            _generation++;
+            _result = null;
+            _error = null;
+            _loading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusStatus || _result is null) return;
+
+        _focusStatus = false;
         try
         {
-            _rooms = await Rooms.GetHotelRooms();
+            await _status.FocusAsync();
+        }
+        catch (InvalidOperationException)
+        {
+            // No results to focus (empty state).
+        }
+    }
+
+    private async Task LoadOptionsAsync()
+    {
+        try
+        {
+            _options = await Catalog.GetSearchOptions();
+        }
+        catch (ApiException)
+        {
+            _optionsFailed = true;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Reads the address into the filters, the page and the stay. Returns what is wrong with it.</summary>
+    private List<string> ReadAddress()
+    {
+        var problems = new List<string>();
+
+        _filters = new RoomFilterValues { MaxRate = Blank(MaxRateText), Guests = Blank(GuestsText) };
+        if (Blank(HotelIdText) is { } hotel)
+            if (int.TryParse(hotel, NumberStyles.None, CultureInfo.InvariantCulture, out var hotelId)) _filters.HotelId = hotelId;
+            else problems.Add("The hotel in the address isn't valid.");
+        if (Blank(TypeIdText) is { } type)
+            if (int.TryParse(type, NumberStyles.None, CultureInfo.InvariantCulture, out var typeId)) _filters.TypeId = typeId;
+            else problems.Add("The room type in the address isn't valid.");
+        foreach (var text in AmenityIdTexts ?? [])
+            if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var amenityId)) _filters.AmenityIds.Add(amenityId);
+            else problems.Add("An amenity in the address isn't valid.");
+        problems.AddRange(_filters.Validate().Select(error => error.Key == "guests"
+            ? "Guests must be a whole number, 1 or more." : "Maximum rate must be a number above 0."));
+
+        _page = 1;
+        if (Blank(PageText) is { } page && (!int.TryParse(page, NumberStyles.None, CultureInfo.InvariantCulture, out _page) || _page < 1))
+            problems.Add("The page in the address isn't valid.");
+
+        if (Blank(CheckInText) is null && Blank(CheckOutText) is null) return problems;
+
+        if (TryDate(CheckInText) is { } checkIn && TryDate(CheckOutText) is { } checkOut)
+        {
+            if (checkOut <= checkIn) problems.Add("Check-out must be after check-in.");
+            else _stay = new HomeModelVm { StartDate = checkIn.ToDateTime(default), EndDate = checkOut.ToDateTime(default), TotalDay = checkOut.DayNumber - checkIn.DayNumber };
+        }
+        else problems.Add("Check-in and check-out must both be dates, like 2027-01-12.");
+        return problems;
+    }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static DateOnly? TryDate(string? text) =>
+        DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    private async Task SearchAsync()
+    {
+        var generation = ++_generation;
+        _error = null;
+        _result = null;
+        _loading = true;
+
+        // Dates in the address win. Without them: the stay chosen on the home page, if it is not in the past.
+        if (Blank(CheckInText) is null)
+        {
+            var stored = await LocalStorage.ReadAsync<HomeModelVm>(StayKey);
+            _stay = stored is { Nights: > 0 } && stored.StartDate.Date >= Clock.GetLocalNow().Date ? stored : HomeModelVm.Tonight(Clock);
+        }
+        else
+        {
+            await LocalStorage.SetItemAsync(StayKey, _stay);
+        }
+
+        var search = new RoomSearch(DateOnly.FromDateTime(_stay.StartDate), DateOnly.FromDateTime(_stay.EndDate),
+            _filters.GuestCount, _filters.HotelId, _filters.TypeId,
+            _filters.AmenityIds.Count == 0 ? null : _filters.AmenityIds.ToArray(), _filters.MaxRateAmount, _page);
+        try
+        {
+            var result = await Catalog.SearchRooms(search);
+            if (generation != _generation) return;
+            _result = result;
         }
         catch (ApiException e)
         {
+            if (generation != _generation) return;
             _error = e;
         }
+
+        _loading = false;
     }
 
     private async Task UpdateStayAsync()
     {
         _stay.TotalDay = _stay.Nights;
-        await LocalStorage.SetItemAsync("InitialRoomBookingInfo", _stay);
+        await LocalStorage.SetItemAsync(StayKey, _stay);
+        GoTo(_filters, 1);
     }
+
+    private Task ApplyFiltersAsync(RoomFilterValues values)
+    {
+        GoTo(values, 1);
+        return Task.CompletedTask;
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        GoTo(new RoomFilterValues(), 1);
+        return Task.CompletedTask;
+    }
+
+    private Task GoToPageAsync(int page)
+    {
+        _focusStatus = true;
+        GoTo(_filters, page);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Puts the state into the address; the new address then loads through <see cref="OnParametersSetAsync"/>.</summary>
+    private void GoTo(RoomFilterValues filters, int page) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["hotelId"] = filters.HotelId,
+            ["typeId"] = filters.TypeId,
+            ["amenityIds"] = filters.AmenityIds.Count == 0 ? null : filters.AmenityIds.Order().ToArray(),
+            ["maxRate"] = Blank(filters.MaxRate),
+            ["guests"] = Blank(filters.Guests),
+            ["checkIn"] = _stay.Nights > 0 ? _stay.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+            ["checkOut"] = _stay.Nights > 0 ? _stay.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+            ["page"] = page > 1 ? page : null
+        }));
 }

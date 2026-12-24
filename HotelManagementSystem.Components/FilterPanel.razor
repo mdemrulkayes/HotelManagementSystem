@@ -1,0 +1,116 @@
+@using Common.Contracts.Catalog
+
+<form class="filter-panel" aria-label="Filter rooms" novalidate @onsubmit="ApplyAsync">
+    <button type="button" class="btn btn-secondary filter-toggle" aria-expanded="@(_open ? "true" : "false")"
+            aria-controls="@_panelId" @onclick="() => _open = !_open">
+        Filters@(Values.ActiveCount > 0 ? $" ({Values.ActiveCount})" : "")
+    </button>
+    <div id="@_panelId" class="filter-body" hidden="@(!_open)" data-open="@(_open ? "true" : "false")">
+        @if (Options is null && OptionsFailed)
+        {
+            <p class="filter-note" role="status">Type and amenity filters aren't available right now.</p>
+        }
+        else if (Options is null)
+        {
+            <p class="filter-note">Loading filters</p>
+        }
+        else
+        {
+            <Field Label="Hotel" Id="filter-hotel">
+                <select @attributes="context.Attributes" @onchange="e => _draft.HotelId = ParseId(e.Value)">
+                    <option value="" selected="@(_draft.HotelId is null)">Any</option>
+                    @foreach (var hotel in Options.Hotels)
+                    {
+                        <option value="@hotel.Id" selected="@(_draft.HotelId == hotel.Id)">@hotel.Name</option>
+                    }
+                </select>
+            </Field>
+            <Field Label="Room type" Id="filter-type">
+                <select @attributes="context.Attributes" @onchange="e => _draft.TypeId = ParseId(e.Value)">
+                    <option value="" selected="@(_draft.TypeId is null)">Any</option>
+                    @foreach (var type in Options.RoomTypes)
+                    {
+                        <option value="@type.Id" selected="@(_draft.TypeId == type.Id)">@type.Name</option>
+                    }
+                </select>
+            </Field>
+        }
+        <Field Label="Guests" Id="filter-guests" Optional="true" Error="@ErrorFor("guests")">
+            <input @attributes="context.Attributes" type="number" min="1" step="1" inputmode="numeric"
+                   value="@_draft.Guests" @oninput="e => _draft.Guests = e.Value?.ToString()" />
+        </Field>
+        <Field Label="Max rate a night, before tax (USD)" Id="filter-rate" Optional="true" Error="@ErrorFor("maxRate")">
+            <input @attributes="context.Attributes" type="text" inputmode="decimal" autocomplete="off"
+                   value="@_draft.MaxRate" @oninput="e => _draft.MaxRate = e.Value?.ToString()" />
+        </Field>
+        @if (Options is { Amenities.Count: > 0 })
+        {
+            <fieldset class="filter-amenities">
+                <legend>Must have all of</legend>
+                @foreach (var amenity in Options.Amenities)
+                {
+                    var id = amenity.Id;
+                    <label class="check">
+                        <input type="checkbox" checked="@_draft.AmenityIds.Contains(id)" @onchange="e => ToggleAmenity(id, (bool)e.Value!)" />
+                        <span>@amenity.Name</span>
+                    </label>
+                }
+            </fieldset>
+        }
+        <div class="filter-actions">
+            <Button Type="submit" Label="Show rooms" />
+            <Button Variant="ButtonVariant.Link" Label="Clear filters" OnClick="_ => ClearAsync()" />
+        </div>
+    </div>
+</form>
+
+@code {
+    private readonly string _panelId = $"filters-{Guid.NewGuid():N}";
+    private RoomFilterValues _draft = new();
+    private RoomFilterValues _applied = new();
+    private IReadOnlyDictionary<string, string> _errors = new Dictionary<string, string>();
+    private bool _open;
+
+    /// <summary>Null while loading, or when they could not be loaded (see <see cref="OptionsFailed"/>).</summary>
+    [Parameter] public SearchOptions? Options { get; set; }
+    [Parameter] public bool OptionsFailed { get; set; }
+    /// <summary>The filters in force, from the address. A new value replaces what was typed.</summary>
+    [Parameter, EditorRequired] public RoomFilterValues Values { get; set; } = new();
+    /// <summary>Gets the checked values. Not called while an entry is wrong.</summary>
+    [Parameter] public EventCallback<RoomFilterValues> OnApply { get; set; }
+    [Parameter] public EventCallback OnClear { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (_applied.SameAs(Values)) return;
+
+        _applied = Values.Clone();
+        _draft = Values.Clone();
+        _errors = new Dictionary<string, string>();
+    }
+
+    private string? ErrorFor(string field) => _errors.GetValueOrDefault(field);
+
+    private static int? ParseId(object? value) => int.TryParse(value?.ToString(), out var id) ? id : null;
+
+    private void ToggleAmenity(int id, bool on)
+    {
+        _draft.AmenityIds.Remove(id);
+        if (on) _draft.AmenityIds.Add(id);
+    }
+
+    private async Task ApplyAsync()
+    {
+        _errors = _draft.Validate();
+        if (_errors.Count > 0) return;
+
+        await OnApply.InvokeAsync(_draft.Clone());
+    }
+
+    private Task ClearAsync()
+    {
+        _draft = new RoomFilterValues();
+        _errors = new Dictionary<string, string>();
+        return OnClear.InvokeAsync();
+    }
+}

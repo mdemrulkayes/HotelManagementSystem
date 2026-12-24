@@ -37,6 +37,7 @@ public abstract class GuestContext : BunitContext
         Services.AddScoped(services => new SignInService(SignInSetup,
             services.GetRequiredService<NavigationManager>(), JSInterop.JSRuntime));
         Services.AddScoped<IHotelRoomService, HotelRoomService>();
+        Services.AddScoped<ICatalogService, CatalogService>();
         Services.AddScoped<IStripePaymentService, StripePaymentService>();
     }
 
@@ -106,6 +107,9 @@ internal sealed class FakeApi : HttpMessageHandler
 
     public List<(string Route, string? Token, string Body)> Calls { get; } = [];
 
+    /// <summary>Path and query of every call, for what the route key leaves out.</summary>
+    public List<string> Addresses { get; } = [];
+
     public void On(string route, HttpStatusCode status, object? body) => _routes[route] = () => Respond(status, body);
 
     public void Fail(string route) => _routes[route] = () => throw new HttpRequestException("secret socket detail");
@@ -120,6 +124,7 @@ internal sealed class FakeApi : HttpMessageHandler
     {
         var route = $"{request.Method} {request.RequestUri!.AbsolutePath}";
         var sent = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+        Addresses.Add(request.RequestUri.PathAndQuery);
         Calls.Add((route, request.Headers.Authorization?.Parameter, sent));
 
         return _routes.TryGetValue(route, out var answer)

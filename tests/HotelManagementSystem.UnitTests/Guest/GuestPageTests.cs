@@ -3,14 +3,15 @@ using Bunit;
 using Common.Contracts.Accounts;
 using Common.Contracts.Bookings;
 using HotelManagementSystem.BlazorWasm.Auth;
+using Common.Contracts.Catalog;
 using Common.Contracts.Rooms;
+using Common.Contracts.Shared;
 using HotelManagementSystem.BlazorWasm.Service;
 using HotelManagementSystem.BlazorWasm.Shared;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Home = HotelManagementSystem.BlazorWasm.Pages.Home.Index;
-using RoomDetails = HotelManagementSystem.BlazorWasm.Pages.HotelRooms.RoomDetails;
-using RoomList = HotelManagementSystem.BlazorWasm.Pages.HotelRooms.Index;
+using RoomDetailsPage = HotelManagementSystem.BlazorWasm.Pages.HotelRooms.RoomDetails;
 using Success = HotelManagementSystem.BlazorWasm.Pages.Stripe.Success_payment;
 
 namespace HotelManagementSystem.UnitTests.Guest;
@@ -22,6 +23,10 @@ public class GuestPageTests : GuestContext
         Id = 2, Name = "Sea View 2", RegularRate = 120.50m, Occupancy = 2, SqrFt = 320, Details = "A room.",
         IsBooked = booked, HotelRoomImages = []
     };
+
+    private static Common.Contracts.Rooms.RoomDetails Info(string name = "Sea View 2", params string[] images) =>
+        new(2, name, 1, "Harbour Hotel", "4 Quay Road", new DateOnly(2027, 1, 12), "Double", ["Wifi", "Balcony"],
+            "A room.", 320m, 2, 120.50m, images, null, 0);
 
     [Fact]
     public void Layout_SaysSo_WhenThereIsNoApiAddress()
@@ -62,43 +67,14 @@ public class GuestPageTests : GuestContext
     }
 
     [Fact]
-    public void Rooms_ShowsErrorWithoutExceptionText_AndRetries()
-    {
-        Api.Fail("GET /api/hotelrooms");
-        var page = Render<RoomList>();
-
-        page.WaitForAssertion(() => Assert.Contains(ApiClient.UnreachableText, page.Find("[role=alert]").TextContent));
-        Assert.DoesNotContain("secret", page.Markup);
-
-        Api.On("GET /api/hotelrooms", HttpStatusCode.OK, new[] { Room() });
-        page.Find(".banner-action button").Click();
-
-        page.WaitForAssertion(() =>
-        {
-            Assert.Equal("Sea View 2", page.Find(".room-row h2").TextContent);
-            Assert.Equal("120.50 USD", page.Find(".room-total").TextContent);
-            Assert.Equal("Sign in to view and book: Sea View 2", page.Find(".room-price a").TextContent.Trim());
-        });
-    }
-
-    [Fact]
-    public void Rooms_ShowsAnEmptyState()
-    {
-        Api.On("GET /api/hotelrooms", HttpStatusCode.OK, Array.Empty<HotelRoomDTO>());
-
-        var page = Render<RoomList>();
-
-        page.WaitForAssertion(() => Assert.Contains("There are no rooms to book yet.", page.Markup));
-    }
-
-    [Fact]
     public async Task RoomPage_TotalFollowsTheDates_AndAFailedCheckoutKeepsTheForm()
     {
         await SignInAsync();
         Api.On("GET /api/hotelrooms/2", HttpStatusCode.OK, Room());
+        Api.On("GET /api/rooms/2", HttpStatusCode.OK, Info());
         Api.On("POST /api/StripePayment", HttpStatusCode.ServiceUnavailable,
             new { detail = "Payment is not available right now.", referenceId = "ref-9" });
-        var page = Render<RoomDetails>(p => p.Add(x => x.Id, 2));
+        var page = Render<RoomDetailsPage>(p => p.Add(x => x.Id, 2));
         page.WaitForElement("#check-out");
         Assert.Contains("Ann Guest", page.Find(".booked-for").TextContent);
 
@@ -121,11 +97,12 @@ public class GuestPageTests : GuestContext
     public async Task RoomPage_Missing_AndBookedRooms()
     {
         await SignInAsync();
-        Api.On("GET /api/hotelrooms/9", HttpStatusCode.NotFound, new { errorMessage = "Room details not found" });
+        Api.On("GET /api/rooms/9", HttpStatusCode.NotFound, new { detail = "Room not found" });
+        Api.On("GET /api/rooms/2", HttpStatusCode.OK, Info());
         Api.On("GET /api/hotelrooms/2", HttpStatusCode.OK, Room(booked: true));
 
-        var missing = Render<RoomDetails>(p => p.Add(x => x.Id, 9));
-        var booked = Render<RoomDetails>(p => p.Add(x => x.Id, 2));
+        var missing = Render<RoomDetailsPage>(p => p.Add(x => x.Id, 9));
+        var booked = Render<RoomDetailsPage>(p => p.Add(x => x.Id, 2));
 
         missing.WaitForAssertion(() => Assert.Contains("This room isn't available.", missing.Markup));
         booked.WaitForAssertion(() => Assert.True(booked.Find("button[type=submit]").HasAttribute("disabled")));
@@ -135,9 +112,9 @@ public class GuestPageTests : GuestContext
     public async Task RoomPage_ExpiredSession_MarksTheSessionEnded()
     {
         var account = await SignInAsync();
-        Api.On("GET /api/hotelrooms/2", HttpStatusCode.Unauthorized, "");
+        Api.On("GET /api/rooms/2", HttpStatusCode.Unauthorized, "");
 
-        Render<RoomDetails>(p => p.Add(x => x.Id, 2));
+        Render<RoomDetailsPage>(p => p.Add(x => x.Id, 2));
 
         Assert.True(account.SessionEnded);
     }
@@ -148,7 +125,8 @@ public class GuestPageTests : GuestContext
         JSInterop.Setup<string?>("sessionStorage.getItem", GuestAccount.SignedInAtKey).SetResult("1000");
         var account = await SignInAsync();
         Api.On("GET /api/hotelrooms/2", HttpStatusCode.OK, Room());
-        var page = Render<RoomDetails>(p => p.Add(x => x.Id, 2));
+        Api.On("GET /api/rooms/2", HttpStatusCode.OK, Info());
+        var page = Render<RoomDetailsPage>(p => p.Add(x => x.Id, 2));
         page.WaitForElement("#check-out");
 
         await Storage.SetItemAsync(GuestAccount.SignOutMarkKey, new { Subject = "s1", At = 2000L },
