@@ -28,9 +28,7 @@ check GUEST_API_BASE_URL "$api"
 rest=${api#*://}
 api_origin=${api%%://*}://${rest%%/*}
 origins=${GUEST_CSP_ORIGINS:-}
-images=${GUEST_CSP_IMG_ORIGINS:-}
 check GUEST_CSP_ORIGINS $origins
-check GUEST_CSP_IMG_ORIGINS $images
 
 mkdir -p /tmp/hms
 printf '{\n  "Api": {\n    "BaseAddress": "%s"\n  }\n}\n' "$api" > /tmp/hms/appsettings.json
@@ -38,6 +36,6 @@ printf '{\n  "Api": {\n    "BaseAddress": "%s"\n  }\n}\n' "$api" > /tmp/hms/apps
 importmap=$(cat /etc/nginx/hms-importmap.sha)
 frames="'self' $origins"
 policy="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' $importmap; style-src 'self' 'unsafe-inline'"
-policy="$policy; img-src 'self' data: $api_origin $images; connect-src 'self' $api_origin $origins; frame-src $frames"
+policy="$policy; img-src 'self' data: $api_origin; connect-src 'self' $api_origin $origins; frame-src $frames"
 policy="$policy; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
 printf 'add_header Content-Security-Policy "%s" always;\n' "$policy" > /tmp/hms/csp.conf

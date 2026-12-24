@@ -3,9 +3,10 @@
 @* A circuit cannot drop the cookie, so signing out is a real form post. *@
 <form method="post" action="@AdminSession.SignOutPath" data-enhance="false">
     <AntiforgeryToken />
-    <button type="submit" class="@CssClass">Sign out</button>
+    <button type="submit" class="@CssClass">@Label</button>
 </form>
 
 @code {
+    [Parameter] public string Label { get; set; } = "Sign out";
     [Parameter] public string CssClass { get; set; } = "btn btn-secondary";
 }

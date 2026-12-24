@@ -1,0 +1,25 @@
+@inject Focus Focus
+
+@* Top of a form after a failed save. The page moves focus here; each item leads to its field. *@
+@if (Items.Count > 0)
+{
+    <div id="@Id" class="banner banner-danger error-summary" role="alert" tabindex="-1">
+        <Icon Name="IconName.Warning" />
+        <div class="banner-body">
+            <p class="banner-title">@Title</p>
+            <ul>
+                @foreach (var item in Items)
+                {
+                    <li><a href="@($"#{item.FieldId}")" @onclick="() => Focus.ByIdAsync(item.FieldId)" @onclick:preventDefault>@item.Message</a></li>
+                }
+            </ul>
+        </div>
+    </div>
+}
+
+@code {
+    public const string Id = "error-summary";
+
+    [Parameter] public string Title { get; set; } = "The room was not saved. Fix these and save again.";
+    [Parameter] public IReadOnlyList<FieldProblem> Items { get; set; } = [];
+}

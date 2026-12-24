@@ -36,16 +36,25 @@ Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check
 |---|---|---|
 | 3.1 Catalogue schema, upgrade step, demo data | Done. Lead: migration read, 311 of 311 unit tests with SQL Server, 154 integration tests incl. the upgrade test | |
 | 3.2 Services and use cases, with 3.3 image files | Done. Lead: code read, 500 of 500 unit tests with SQL Server, 154 of 154 integration tests. Room photos are capped at 20 per room (engineer's assumption) | |
-| 3.4 Guest search, filters, room page | Done. Lead: code read, build 0 warnings, unit tests 0 failed. Not yet seen in a browser | |
-| 3.5 Admin rooms, hotels, types and amenities | Running (`backend-engineer-api`, git worktree `wt-admin` in the session scratchpad, branch `wip/admin-catalogue`) | `BlazorServer/**` except `Auth`, `UnitTests/Admin/**` |
-| 3.6 Volumes and settings; 3.7 tests; removal of the old room code (lead) | Waiting for 3.4 and 3.5 | |
+| 3.4 Guest search, filters, room page | Done. Lead: code read, tests, screenshots at 1280 and 360 px | |
+| 3.5 Admin rooms, hotels, types and amenities; 3.6 settings | Done. Lead: build 0 warnings; 538 unit, 154 integration, 18 browser tests; `start.ps1` with a new database shows the demo hotels. Admin pages not yet used by hand | |
+| 3.7 Tests and hands-on check of slice 3 | Running (`qa-automation`, worktree `wt-qa` in the session scratchpad, branch `wip/slice3-tests`) | `IntegrationTests/**`, `EndToEndTests/**` |
 
-The running stack is slice 2 (API and guest images of `3ebfb0f`, admin image with the session fix).
+## Slice 4 tasks
+
+| Task | State | Files being edited |
+|---|---|---|
+| 4.1 Bookings schema and upgrade step | Running (`database-engineer`, main tree) | `DataAccess/**`, `UnitTests/Setup/**` |
+| 4.2 Booking use cases; 4.3 Stripe payments; 4.4 guest pages; 4.5 settings; 4.6 tests | Waiting | |
+
+Slice 4 also deletes the old room code that only the old checkout still uses: `api/hotelrooms`, `Business/Core`, `Business/Persistence`, `RoomMapping`, `HotelRoomDTO` and its image and request types.
+
+The running stack is slice 3.
 
 ## Open findings
 
-1. Medium, slice 3: saving a room, its photo rows and new photos are separate commits, so a failure halfway loses photo rows or blocks a retry. Task 3.2 must save them in one transaction.
-2. Slice 3: photos of an upgraded installation do not show until the catalogue migration, because the old database stores full addresses. Stated in the README.
+1. (Done, 3.2) Saving a room, its photo rows and new photos are separate commits, so a failure halfway loses photo rows or blocks a retry. Task 3.2 must save them in one transaction.
+2. (Done, 3.1) Photos of an upgraded installation do not show until the catalogue migration, because the old database stores full addresses. Stated in the README.
 3. (Done) `scripts/Test-EndToEnd.ps1` runs against the stack.
 4. (Done) `SetupTests.M6_04` (integration) must expect the dropped `PasswordHash` and `RefreshToken` columns and one `identity` row in `UpgradeRuns`.
 5. (Done) The unused `ApplicationUser.RefreshToken` property is deleted.
@@ -54,18 +63,18 @@ The running stack is slice 2 (API and guest images of `3ebfb0f`, admin image wit
 8. (Done) The old account DTOs are deleted.
 9. (Done) `FreshApiTests`, `ApiFactory`, `UpgradedApiTests` and the browser journeys still use password sign-in and the removed endpoints.
 10. (Done, engineer) Literal `</br />`, damaged stored session, checkout after sign-out in another tab; recheck by hand in 2.7.
-11. Low, slice 3: no length limit on room names.
+11. (Done, 3.2) No length limit on room names.
 12. (Done) Every admin page is protected on the first request; `AccessTests` covers all routable pages. In 2.7, also check on port 5103 that guest `/profile` redirects to sign-in without a 10-second wait.
 13. (Checked) An attacker who registers a victim's address first keeps no access after the victim signs in through Google: Keycloak demands proof by mail and a new password (`KeycloakTests`).
 14. Low, slices 3 and 4: `GET api/hotelrooms/{id}` not found still answers in the old shape; `RoomOrderDTO` requires a name and email the server ignores. Both are replaced there.
 15. A changed `HMS_DEMO_*_PASSWORD` does not reach an existing realm: the script never changes passwords. Set it in the Keycloak console.
 16. (Done) A sign-in over another person's live admin session kept the session key. Fixed; the browser test replays the old key and failed before the fix.
-17. The hms dev database holds a hand-made room "Garden Double", so `demo-seed` will not run there. Recreate that database (test data only) when slice 3 is deployed, to see the demo hotels.
+17. (Done) The dev database was recreated for slice 3. Backup of the slice 2 test data: `hms-dev-slice2-20261224.bak` in the SQL Server data folder; it can be deleted.
 18. Low, from the hands-on test: reloading the success page says "Booking not found" (slice 4 replaces the page); after registration through the mailed link the person lands on the home page; the Swagger sign-in dialog lists every realm scope (fix with 3.7); "Go home" is circular for a signed-in non-admin on the admin site (task 3.5).
 
 ## Next
 
-1. Slice 3: 3.4 and 3.5 in parallel after 3.2, then 3.6, 3.7 and a hands-on test.
+1. Finish 3.7, then slice 4 in the order of `architecture.md` 12.5.
 2. Slices 3 to 6 as in `architecture.md` section 12.
 3. Delivery: full build and tests, each acceptance criterion as met, not met or not verified, then offer a pull request.
 

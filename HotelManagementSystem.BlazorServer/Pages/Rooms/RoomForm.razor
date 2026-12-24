@@ -1,0 +1,523 @@
+@page "/hotel-room/create"
+@page "/hotel-room/edit/{Id:int}"
+@attribute [Authorize(Roles = AdminAccess.Roles)]
+@implements IDisposable
+@using System.IO
+@using System.Threading
+@using Business.Catalog
+@using Business.Images
+@using Business.Rooms
+@using Business.Shared
+@using Common.Contracts.Catalog
+@using Common.Contracts.Shared
+@using Microsoft.Extensions.Logging
+@inject IRoomAdminService Rooms
+@inject IHotelAdminService Hotels
+@inject ICatalogAdminService Catalog
+@inject IImageStore Images
+@inject AuthenticationStateProvider State
+@inject NavigationManager Navigation
+@inject Notices Notices
+@inject Focus Focus
+@inject ILogger<RoomForm> Logger
+
+<PageTitle>@Heading - Hotel Admin</PageTitle>
+<PageHeader Title="@Heading" />
+
+@if (_loaded || _notFound || _loadMessage is not null)
+{
+    <p><a href="hotel-rooms">Back to rooms</a></p>
+}
+
+@if (_notFound)
+{
+    <EmptyState Title="This room can't be edited" Text="It does not exist or was deleted.">
+        <a class="btn btn-secondary" href="hotel-rooms">Back to rooms</a>
+    </EmptyState>
+}
+else if (_loadMessage is not null)
+{
+    <ErrorState Message="@_loadMessage" ReferenceId="@_loadReference" OnRetry="LoadAsync" />
+}
+else if (!_loaded)
+{
+    <LoadingState What="the room" />
+}
+else
+{
+    <NavigationLock OnBeforeInternalNavigation="BeforeNavigateAsync" ConfirmExternalNavigation="Dirty" />
+
+    @if (_hotels.Count == 0 || _types.Count == 0)
+    {
+        <Banner Tone="Tone.Warning" Title="@(_hotels.Count == 0 ? "No hotel exists yet." : "No room type exists yet.")">
+            @if (_isAdmin)
+            {
+                <a href="@(_hotels.Count == 0 ? "hotels/create" : "types-and-amenities")">@(_hotels.Count == 0 ? "Add a hotel" : "Add a room type")</a>
+            }
+            else
+            {
+                <p>Ask an administrator to add one.</p>
+            }
+        </Banner>
+    }
+
+    <form class="form panel room-form" @onsubmit="SaveAsync" novalidate>
+        <ErrorSummary Items="Problems" />
+        @if (_error is not null)
+        {
+            <Banner Tone="Tone.Danger" Text="@_error" ReferenceId="@_reference" />
+        }
+
+        <div class="field-row">
+            <Field Id="room-hotel" Label="Hotel" Error="@Err("hotelId")"
+                   Hint="@(_hasBookings ? "A room with bookings can't move to another hotel." : null)" Context="field">
+                <select @bind="_hotelId" @attributes="field.Attributes" disabled="@_hasBookings">
+                    <option value="">Choose a hotel</option>
+                    @foreach (var hotel in _hotels)
+                    {
+                        <option value="@hotel.Id">@hotel.Name</option>
+                    }
+                </select>
+            </Field>
+            <Field Id="room-name" Label="Name" Error="@Err("name")" Context="field">
+                <input type="text" @bind="_name" @attributes="field.Attributes" autocomplete="off" />
+            </Field>
+        </div>
+        <div class="field-row">
+            <Field Id="room-type" Label="Type" Error="@Err("typeId")" Context="field">
+                <select @bind="_typeId" @attributes="field.Attributes">
+                    <option value="">Choose a type</option>
+                    @foreach (var type in _types)
+                    {
+                        <option value="@type.Id">@type.Name</option>
+                    }
+                </select>
+            </Field>
+            <Field Id="room-guests" Label="Guests" Error="@Err("occupancy")" Context="field">
+                <input type="number" min="1" step="1" inputmode="numeric" @bind="_guests" @attributes="field.Attributes" />
+            </Field>
+        </div>
+        <div class="field-row">
+            <Field Id="room-rate" Label="Nightly rate (USD)" Error="@Err("nightlyRate")" Context="field">
+                <input type="number" min="0" step="0.01" inputmode="decimal" @bind="_rate" @attributes="field.Attributes" />
+            </Field>
+            <Field Id="room-size" Label="Size (sq ft)" Error="@Err("sizeSqFt")" Context="field">
+                <input type="number" min="0" step="0.01" inputmode="decimal" @bind="_size" @attributes="field.Attributes" />
+            </Field>
+        </div>
+        <Field Id="room-details" Label="Details" Error="@Err("details")" Context="field">
+            <textarea rows="5" @bind="_details" @attributes="field.Attributes"></textarea>
+        </Field>
+
+        <fieldset id="room-amenities" class="amenities" tabindex="-1">
+            <legend class="field-label">Amenities <span class="field-optional">(optional)</span></legend>
+            @if (_amenities.Count == 0)
+            {
+                <p class="field-hint">No amenities exist yet.</p>
+            }
+            @foreach (var amenity in _amenities)
+            {
+                var id = amenity.Id;
+                <label class="check">
+                    <input type="checkbox" checked="@_amenityIds.Contains(id)" @onchange="e => ToggleAmenity(id, e.Value is true)" />
+                    <span>@amenity.Name</span>
+                </label>
+            }
+            @if (Err("amenityIds") is { } amenityError)
+            {
+                <p class="field-error"><Icon Name="IconName.Warning" Size="16" /><span>@amenityError</span></p>
+            }
+        </fieldset>
+
+        <fieldset class="photos">
+            <legend class="field-label">Photos</legend>
+            <Field Id="room-photos" Label="Add photos" Hint="JPG or PNG, up to 5 MB each." Error="@Err("images")" Context="field">
+                <InputFile OnChange="OnFilesAsync" @attributes="field.Attributes" multiple accept=".jpg,.jpeg,.png"
+                           disabled="@(_uploading || _saving)" />
+            </Field>
+            <p class="visually-hidden" role="status">@_announcement</p>
+            @if (_rejections.Count > 0)
+            {
+                <Banner Tone="Tone.Warning" Title="Some photos were not added">
+                    <ul>
+                        @foreach (var rejection in _rejections)
+                        {
+                            <li>@rejection</li>
+                        }
+                    </ul>
+                </Banner>
+            }
+            @if (_tiles.Count > 0 || _uploads.Count > 0)
+            {
+                <ul class="photo-list">
+                    @for (var i = 0; i < _tiles.Count; i++)
+                    {
+                        var tile = _tiles[i];
+                        var number = i + 1;
+                        var index = i;
+                        <li @key="tile.File" class="@(tile.Removed ? "photo-removed" : null)">
+                            <img class="photo-image" src="@tile.Url" alt="@($"Photo {number}")" />
+                            @if (tile.Removed)
+                            {
+                                <p class="photo-note">Removed when you save</p>
+                                <Button Variant="ButtonVariant.Secondary" Disabled="_saving" OnClick="_ => tile.Removed = false">
+                                    Undo<span class="visually-hidden">@(" removing photo " + number)</span>
+                                </Button>
+                            }
+                            else
+                            {
+                                <div class="photo-actions">
+                                    <Button Variant="ButtonVariant.Secondary" Disabled="@(_saving || index == 0)" OnClick="_ => Move(index, -1)">
+                                        Earlier<span class="visually-hidden">@(" photo " + number)</span>
+                                    </Button>
+                                    <Button Variant="ButtonVariant.Secondary" Disabled="@(_saving || index == _tiles.Count - 1)" OnClick="_ => Move(index, 1)">
+                                        Later<span class="visually-hidden">@(" photo " + number)</span>
+                                    </Button>
+                                    <Button Variant="ButtonVariant.Secondary" Disabled="_saving" OnClick="_ => tile.Removed = true">
+                                        Remove<span class="visually-hidden">@(" photo " + number)</span>
+                                    </Button>
+                                </div>
+                            }
+                        </li>
+                    }
+                    @foreach (var upload in _uploads)
+                    {
+                        <li @key="upload" class="photo-uploading">
+                            <p class="photo-note">@upload.Name</p>
+                            <progress max="100" value="@upload.Percent" aria-label="@($"Uploading {upload.Name}")">@upload.Percent%</progress>
+                            <p class="photo-note">@upload.Percent%</p>
+                        </li>
+                    }
+                </ul>
+            }
+        </fieldset>
+
+        <div class="form-actions">
+            <Button Type="submit" Label="Save room" Busy="_saving" BusyLabel="Saving..." Disabled="@(_uploading || _conflict)" />
+            <Button Variant="ButtonVariant.Secondary" Label="Cancel" Disabled="_saving" OnClick="_ => CancelAsync()" />
+            @if (_uploading)
+            {
+                <span class="form-wait" role="status">Waiting for uploads</span>
+            }
+        </div>
+    </form>
+}
+
+<Dialog Open="_discardOpen" Title="Discard changes?" ConfirmLabel="Discard changes" CancelLabel="Keep editing" Danger
+        OnConfirm="DiscardAsync" OnCancel="() => _discardOpen = false">
+    <p>Your changes to this room will be lost.</p>
+</Dialog>
+
+<Dialog Open="_conflictOpen" Title="This room changed" ConfirmLabel="Reload room" CancelLabel="Stay here"
+        OnConfirm="ReloadAsync" OnCancel="() => _conflictOpen = false">
+    <p>This room changed while you were editing. Reload to see the latest version. Your changes weren't saved.</p>
+</Dialog>
+
+@code {
+    private sealed class Tile(string file, string url)
+    {
+        public string File { get; } = file;
+        public string Url { get; } = url;
+        public bool Removed { get; set; }
+    }
+
+    private sealed class Upload(string name)
+    {
+        public string Name { get; } = name;
+        public int Percent { get; set; }
+    }
+
+    private const int MaxFiles = RoomAdminService.MaxImages;
+
+    private readonly CancellationTokenSource _leaving = new();
+    private readonly List<Tile> _tiles = [];
+    private readonly List<Upload> _uploads = [];
+    private readonly List<string> _rejections = [];
+    private readonly HashSet<int> _amenityIds = [];
+    private IReadOnlyList<LookupItem> _hotels = [];
+    private IReadOnlyList<CatalogRow> _types = [];
+    private IReadOnlyList<CatalogRow> _amenities = [];
+    private Dictionary<string, string> _errors = [];
+    private int? _hotelId;
+    private int? _typeId;
+    private int? _guests;
+    private decimal? _rate;
+    private decimal? _size;
+    private string _name = "";
+    private string _details = "";
+    private string _version = "";
+    private string? _roomName;
+    private string _baseline = "";
+    private string? _leaveTo;
+    private string? _error;
+    private string? _reference;
+    private string? _loadMessage;
+    private string? _loadReference;
+    private string _announcement = "";
+    private bool _loaded;
+    private bool _notFound;
+    private bool _isAdmin;
+    private bool _hasBookings;
+    private bool _saving;
+    private bool _uploading;
+    private bool _conflict;
+    private bool _conflictOpen;
+    private bool _discardOpen;
+    private bool _finished;
+    private bool _focusSummary;
+
+    [Parameter] public int? Id { get; set; }
+
+    private bool IsNew => Id is null;
+    private string Heading => IsNew ? "New room" : _roomName is null ? "Edit room" : $"Edit {_roomName}";
+    private bool Dirty => _loaded && !_finished && _baseline != Signature();
+
+    private string? Err(string field) => _errors.TryGetValue(field, out var message) ? message : null;
+
+    private static readonly (string Key, string Field)[] FieldIds =
+    [
+        ("hotelId", "room-hotel"), ("name", "room-name"), ("typeId", "room-type"), ("occupancy", "room-guests"),
+        ("nightlyRate", "room-rate"), ("sizeSqFt", "room-size"), ("details", "room-details"),
+        ("amenityIds", "room-amenities"), ("images", "room-photos"),
+    ];
+
+    private IReadOnlyList<FieldProblem> Problems => _errors
+        .OrderBy(e => Array.FindIndex(FieldIds, f => f.Key == e.Key) is var at && at < 0 ? int.MaxValue : at)
+        .Select(e => new FieldProblem(FieldIds.FirstOrDefault(f => f.Key == e.Key).Field ?? "room-name", e.Value))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The route already refuses others; this keeps the data unread if the page is ever rendered elsewhere.
+        if (await AdminAccess.ActorAsync(State) is null) return;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loaded = _notFound = _conflict = false;
+        _loadMessage = _loadReference = _error = _reference = null;
+        _errors = [];
+        _tiles.Clear();
+        _rejections.Clear();
+        _amenityIds.Clear();
+
+        var result = await AdminCalls.RunAsync(State, Logger, "loading a room", async a =>
+        {
+            _isAdmin = a.Roles.Contains(Common.Contracts.Accounts.AppRoles.Admin);
+            _hotels = await Hotels.ListOptionsAsync(a, _leaving.Token);
+            _types = await Catalog.ListAsync(a, CatalogKind.RoomType, _leaving.Token);
+            _amenities = await Catalog.ListAsync(a, CatalogKind.Amenity, _leaving.Token);
+            if (Id is not { } id) return;
+
+            var room = await Rooms.GetAsync(a, id, _leaving.Token);
+            _roomName = room.Name;
+            _hotelId = room.HotelId;
+            _typeId = room.TypeId;
+            _name = room.Name;
+            _guests = room.Occupancy;
+            _rate = room.NightlyRate;
+            _size = room.SizeSqFt;
+            _details = room.Details;
+            _version = room.Version;
+            _hasBookings = room.HasBookings;
+            foreach (var amenityId in room.AmenityIds) _amenityIds.Add(amenityId);
+            foreach (var image in room.Images) _tiles.Add(new Tile(image.FileName, image.Url));
+        }, _leaving.Token);
+
+        if (result.Refusal?.Code == ErrorCodes.NotFound)
+            _notFound = true;
+        else if (!result.Ok)
+        {
+            _loadMessage = result.Message;
+            _loadReference = result.ReferenceId;
+        }
+        else
+        {
+            _loaded = true;
+            _baseline = Signature();
+        }
+    }
+
+    // What the person can change; two equal signatures mean nothing is lost by leaving.
+    private string Signature() => string.Join('|', _hotelId, _typeId, _name, _guests, _rate, _size, _details,
+        string.Join(',', _amenityIds.Order()), string.Join(',', _tiles.Select(t => t.File + (t.Removed ? "!" : ""))));
+
+    private void ToggleAmenity(int id, bool on)
+    {
+        if (on) _amenityIds.Add(id); else _amenityIds.Remove(id);
+    }
+
+    private void Move(int index, int by)
+    {
+        var target = index + by;
+        if (target < 0 || target >= _tiles.Count) return;
+        (_tiles[index], _tiles[target]) = (_tiles[target], _tiles[index]);
+    }
+
+    private async Task OnFilesAsync(InputFileChangeEventArgs args)
+    {
+        if (_uploading || _saving) return;
+        _rejections.Clear();
+        var kept = _tiles.Count(t => !t.Removed);
+        if (kept + args.FileCount > MaxFiles)
+        {
+            _rejections.Add($"A room can have at most {MaxFiles} photos.");
+            return;
+        }
+
+        _uploading = true;
+        foreach (var file in args.GetMultipleFiles(MaxFiles))
+        {
+            var upload = new Upload(file.Name);
+            _uploads.Add(upload);
+            _announcement = $"Uploading {file.Name}.";
+            await InvokeAsync(StateHasChanged);
+
+            var (saved, outcome) = await AdminCalls.QueryAsync(State, Logger, "storing a room photo",
+                a => UploadAsync(a, file, upload), _leaving.Token);
+            _uploads.Remove(upload);
+            if (outcome.Ok && saved!.Image is { } image)
+            {
+                _tiles.Add(new Tile(image.FileName, image.Url));
+                _announcement = $"{file.Name} added as photo {_tiles.Count}.";
+            }
+            else
+            {
+                var text = outcome.Ok ? Refusal(file.Name, saved!.Error)
+                    : $"{file.Name}: {outcome.Message}{(outcome.ReferenceId is null ? "" : " Reference: " + outcome.ReferenceId)}";
+                _rejections.Add(text);
+                _announcement = text;
+            }
+            await InvokeAsync(StateHasChanged);
+        }
+        _uploading = false;
+    }
+
+    private async Task<ImageUploadResult> UploadAsync(Actor actor, IBrowserFile file, Upload upload)
+    {
+        var extension = Path.GetExtension(file.Name).ToLowerInvariant();
+        if (extension is not (".jpg" or ".jpeg" or ".png") || file.Size > ImageStore.MaxBytes)
+        {
+            // The service decides what is refused and says why; the file itself is never read.
+            return await Images.SaveAsync(actor, file.Name, file.Size, Stream.Null, _leaving.Token);
+        }
+
+        using var buffer = new MemoryStream();
+        await using var source = file.OpenReadStream(ImageStore.MaxBytes, _leaving.Token);
+        var chunk = new byte[64 * 1024];
+        int read;
+        var reported = 0;
+        while ((read = await source.ReadAsync(chunk, _leaving.Token)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+            var percent = (int)(buffer.Length * 100 / Math.Max(1, file.Size));
+            if (percent - reported >= 10)
+            {
+                reported = percent;
+                upload.Percent = Math.Min(percent, 100);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
+        upload.Percent = 100;
+        buffer.Position = 0;
+        return await Images.SaveAsync(actor, file.Name, buffer.Length, buffer, _leaving.Token);
+    }
+
+    private static string Refusal(string name, ImageError? error) => error switch
+    {
+        ImageError.TooLarge => $"{name} is over 5 MB.",
+        ImageError.NotAnImage => $"{name} isn't a valid image.",
+        _ => $"{name}: use a JPG or PNG.",
+    };
+
+    private async Task SaveAsync()
+    {
+        if (_saving || _uploading || _conflict) return;
+        _saving = true;
+        _error = _reference = null;
+        _errors = [];
+
+        var input = new RoomInput(_hotelId ?? 0, _name, _typeId ?? 0, _amenityIds.Order().ToList(), _guests ?? 0,
+            _rate ?? 0, _size ?? 0, _details, _tiles.Where(t => !t.Removed).Select(t => t.File).ToList());
+        var result = await AdminCalls.RunAsync(State, Logger, "saving a room",
+            a => Rooms.SaveAsync(a, Id, input, IsNew ? null : _version, _leaving.Token), _leaving.Token);
+        _saving = false;
+
+        if (result.Ok)
+        {
+            _finished = true;
+            Notices.Success($"{_name.Trim()} was saved.");
+            Navigation.NavigateTo("hotel-rooms");
+        }
+        else if (result.Refusal is { Code: ErrorCodes.ValidationFailed } refusal)
+        {
+            _errors = refusal.Errors?.ToDictionary(e => e.Key, e => e.Value[0])
+                ?? new Dictionary<string, string> { ["name"] = refusal.Message };
+            _focusSummary = true;
+        }
+        else if (result.Refusal is { Code: ErrorCodes.NotAllowed } changed
+            && changed.Message.Contains("changed since you opened it", StringComparison.Ordinal))
+        {
+            _conflict = true;
+            _conflictOpen = true;
+        }
+        else
+        {
+            _error = result.Message;
+            _reference = result.ReferenceId;
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _conflictOpen = false;
+        await LoadAsync();
+    }
+
+    private Task CancelAsync()
+    {
+        if (Dirty)
+        {
+            _leaveTo = null;
+            _discardOpen = true;
+        }
+        else
+        {
+            Navigation.NavigateTo("hotel-rooms");
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task BeforeNavigateAsync(LocationChangingContext context)
+    {
+        if (!Dirty) return Task.CompletedTask;
+
+        context.PreventNavigation();
+        _leaveTo = context.TargetLocation;
+        _discardOpen = true;
+        return Task.CompletedTask;
+    }
+
+    private Task DiscardAsync()
+    {
+        _discardOpen = false;
+        _finished = true;
+        Navigation.NavigateTo(_leaveTo ?? "hotel-rooms");
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusSummary) return;
+        _focusSummary = false;
+        await Focus.ByIdAsync(ErrorSummary.Id);
+    }
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

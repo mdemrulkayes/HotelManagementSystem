@@ -1,0 +1,338 @@
+@page "/hotel-rooms"
+@attribute [Authorize(Roles = AdminAccess.Roles)]
+@implements IDisposable
+@using System.Threading
+@using Business.Catalog
+@using Business.Rooms
+@using Common.Contracts.Catalog
+@using Common.Contracts.Shared
+@using Microsoft.Extensions.Logging
+@inject IRoomAdminService Rooms
+@inject IHotelAdminService Hotels
+@inject AuthenticationStateProvider State
+@inject Notices Notices
+@inject Focus Focus
+@inject ILogger<RoomList> Logger
+
+<PageTitle>Rooms - Hotel Admin</PageTitle>
+<PageHeader Title="Rooms" HeadingId="page-title">
+    <Actions>
+        <a class="btn btn-primary" href="hotel-room/create">New room</a>
+    </Actions>
+</PageHeader>
+
+@if (_success is not null)
+{
+    <Banner Tone="Tone.Success" Text="@_success" OnDismiss="() => _success = null" />
+}
+@if (_actionError is not null)
+{
+    <Banner Tone="Tone.Danger" Text="@_actionError" ReferenceId="@_actionReference" />
+}
+@if (_hotelsFailed)
+{
+    <Banner Tone="Tone.Warning" Text="The hotel filter could not be loaded. The list still works." />
+}
+
+<form class="toolbar" role="search" aria-label="Filter rooms" @onsubmit:preventDefault>
+    @if (!_hotelsFailed)
+    {
+        <div class="field">
+            <label class="field-label" for="filter-hotel">Hotel</label>
+            <select id="filter-hotel" value="@_hotelId?.ToString()" @onchange="OnHotelAsync">
+                <option value="">All</option>
+                @foreach (var hotel in _hotels)
+                {
+                    <option value="@hotel.Id">@hotel.Name</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="field">
+        <label class="field-label" for="filter-status">Status</label>
+        <select id="filter-status" value="@StatusValue" @onchange="OnStatusAsync">
+            <option value="">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+        </select>
+    </div>
+    <p role="status" class="result-count">@Count</p>
+</form>
+
+@if (_loadMessage is not null)
+{
+    <ErrorState Message="@_loadMessage" ReferenceId="@_referenceId" OnRetry="LoadAsync" />
+}
+else if (_result is null)
+{
+    <LoadingState What="rooms" />
+}
+else if (_result.TotalCount == 0 && !Filtered)
+{
+    <EmptyState Title="No rooms yet." Text="Add the first room to list it on the guest site.">
+        <a class="btn btn-secondary" href="hotel-room/create">New room</a>
+    </EmptyState>
+}
+else if (_result.TotalCount == 0)
+{
+    <EmptyState Title="No rooms match these filters." Text="Change a filter to see more rooms.">
+        <Button Variant="ButtonVariant.Secondary" Label="Clear filters" OnClick="_ => ClearAsync()" />
+    </EmptyState>
+}
+else
+{
+    @* The roles keep the table readable to assistive technology when CSS lays the rows out as blocks. *@
+    <table class="data-table" role="table">
+        <caption id="rooms-caption" class="visually-hidden" tabindex="-1">Rooms</caption>
+        <thead role="rowgroup">
+            <tr role="row">
+                <th scope="col" role="columnheader">Photo</th>
+                <SortHeader Label="Name" Active="@(_sort == RoomSort.Name)" Descending="_descending" OnSort="() => SortAsync(RoomSort.Name)" />
+                <SortHeader Label="Hotel" Active="@(_sort == RoomSort.Hotel)" Descending="_descending" OnSort="() => SortAsync(RoomSort.Hotel)" />
+                <th scope="col" role="columnheader">Type</th>
+                <th scope="col" role="columnheader" class="num">Guests</th>
+                <SortHeader Label="Rate" CssClass="num" Active="@(_sort == RoomSort.Rate)" Descending="_descending" OnSort="() => SortAsync(RoomSort.Rate)" />
+                <th scope="col" role="columnheader">Status</th>
+                <th scope="col" role="columnheader">Actions</th>
+            </tr>
+        </thead>
+        <tbody role="rowgroup">
+            @foreach (var room in _result.Items)
+            {
+                <tr role="row" @key="room.Id">
+                    <td role="cell" data-label="Photo"><Thumb Src="@room.ImageUrl" /></td>
+                    <th scope="row" role="rowheader" data-label="Name">@room.Name</th>
+                    <td role="cell" data-label="Hotel">@room.HotelName</td>
+                    <td role="cell" data-label="Type">@room.TypeName</td>
+                    <td role="cell" class="num" data-label="Guests">@room.Occupancy</td>
+                    <td role="cell" class="num nowrap" data-label="Rate">@Money(room.NightlyRate)</td>
+                    <td role="cell" data-label="Status">
+                        <span class="badge @(room.IsActive ? "badge-success" : "badge-neutral")">@(room.IsActive ? "Active" : "Inactive")</span>
+                    </td>
+                    <td role="cell" data-label="Actions">
+                        <div class="row-actions">
+                            <a class="btn btn-secondary" href="@($"hotel-room/edit/{room.Id}")">Edit<span class="visually-hidden">@(" " + room.Name)</span></a>
+                            @if (room.IsActive)
+                            {
+                                <Button Variant="ButtonVariant.Secondary" Disabled="_busy" OnClick="_ => Ask(room, Kind.Deactivate)">
+                                    Deactivate<span class="visually-hidden">@(" " + room.Name)</span>
+                                </Button>
+                            }
+                            else
+                            {
+                                <Button Variant="ButtonVariant.Secondary" Disabled="_busy" OnClick="_ => ActivateAsync(room)">
+                                    Activate<span class="visually-hidden">@(" " + room.Name)</span>
+                                </Button>
+                            }
+                            <Button Variant="ButtonVariant.Secondary" class="btn-delete" Disabled="_busy" OnClick="_ => Ask(room, Kind.Delete)">
+                                Delete<span class="visually-hidden">@(" " + room.Name)</span>
+                            </Button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <Pager Page="_page" PageSize="_result.PageSize" TotalCount="_result.TotalCount" Label="Room pages" OnPage="PageAsync" />
+}
+
+<Dialog Open="_pending is not null" Title="@DialogTitle" ConfirmLabel="@(_kind == Kind.Delete ? "Delete room" : "Deactivate room")"
+        CancelLabel="Keep room" Danger="@(_kind == Kind.Delete)" Busy="_busy"
+        BusyLabel="@(_kind == Kind.Delete ? "Deleting..." : "Deactivating...")" Error="@_dialogError"
+        OnConfirm="ConfirmAsync" OnCancel="CancelAsync">
+    @if (_kind == Kind.Delete)
+    {
+        <p>It leaves this list and guest search. Its bookings are kept.</p>
+    }
+    else
+    {
+        <p>Guests won't see it. Existing bookings stay.</p>
+    }
+</Dialog>
+
+@code {
+    private enum Kind { Deactivate, Delete }
+
+    private readonly CancellationTokenSource _leaving = new();
+    private IReadOnlyList<LookupItem> _hotels = [];
+    private PagedResult<RoomRow>? _result;
+    private RoomRow? _pending;
+    private Kind _kind;
+    private int? _hotelId;
+    private bool? _active;
+    private RoomSort _sort = RoomSort.Name;
+    private bool _descending;
+    private int _page = 1;
+    private bool _hotelsFailed;
+    private bool _busy;
+    private bool _stale;
+    private bool _focusTable;
+    private string? _success;
+    private string? _referenceId;
+    private string? _loadMessage;
+    private string? _actionError;
+    private string? _actionReference;
+    private string? _dialogError;
+
+    private bool Filtered => _hotelId is not null || _active is not null;
+    private string StatusValue => _active is null ? "" : _active.Value ? "active" : "inactive";
+    private string DialogTitle => _pending is null ? "" : $"{(_kind == Kind.Delete ? "Delete" : "Deactivate")} {_pending.Name}?";
+
+    private string Count => _result is null ? "" : _result.TotalCount == 1 ? "1 room" : $"{_result.TotalCount} rooms";
+
+    private static string Money(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture) + " USD";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The route already refuses others; this keeps the data unread if the page is ever rendered elsewhere.
+        if (await AdminAccess.ActorAsync(State) is null) return;
+
+        _success = Notices.Take();
+        var (hotels, options) = await AdminCalls.QueryAsync(State, Logger, "loading the hotel filter",
+            a => Hotels.ListOptionsAsync(a, _leaving.Token), _leaving.Token);
+        if (options.Ok) _hotels = hotels!; else _hotelsFailed = true;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _referenceId = _loadMessage = null;
+        _result = null;
+        var query = new RoomListQuery(_hotelId, _active, _sort, _descending, _page);
+        var (page, outcome) = await AdminCalls.QueryAsync(State, Logger, "loading the rooms",
+            a => Rooms.ListAsync(a, query, _leaving.Token), _leaving.Token);
+        if (outcome.Ok)
+        {
+            // A page past the end, after a delete: show the last one.
+            if (page!.Items.Count == 0 && page.TotalCount > 0 && _page > 1)
+            {
+                _page = Math.Max(1, (page.TotalCount + page.PageSize - 1) / page.PageSize);
+                await LoadAsync();
+                return;
+            }
+            _result = page;
+        }
+        else
+        {
+            _loadMessage = outcome.Message;
+            _referenceId = outcome.ReferenceId;
+        }
+    }
+
+    private Task OnHotelAsync(ChangeEventArgs e)
+    {
+        _hotelId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        return RefilterAsync();
+    }
+
+    private Task OnStatusAsync(ChangeEventArgs e)
+    {
+        _active = e.Value?.ToString() switch { "active" => true, "inactive" => false, _ => null };
+        return RefilterAsync();
+    }
+
+    private Task ClearAsync()
+    {
+        _hotelId = null;
+        _active = null;
+        return RefilterAsync();
+    }
+
+    private Task RefilterAsync()
+    {
+        _page = 1;
+        _success = null;
+        return LoadAsync();
+    }
+
+    private Task SortAsync(RoomSort sort)
+    {
+        _descending = _sort == sort && !_descending;
+        _sort = sort;
+        _page = 1;
+        return LoadAsync();
+    }
+
+    private Task PageAsync(int page)
+    {
+        _page = page;
+        return LoadAsync();
+    }
+
+    private void Ask(RoomRow room, Kind kind)
+    {
+        _success = _actionError = null;
+        _dialogError = null;
+        _stale = false;
+        _kind = kind;
+        _pending = room;
+    }
+
+    private async Task CancelAsync()
+    {
+        _pending = null;
+        // A refusal in the dialog usually means the room changed; show it as it is now.
+        if (_stale)
+        {
+            _stale = false;
+            await LoadAsync();
+        }
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (_busy || _pending is not { } room) return;
+        _busy = true;
+        _dialogError = null;
+        var kind = _kind;
+        var result = await AdminCalls.RunAsync(State, Logger, kind == Kind.Delete ? "deleting a room" : "deactivating a room",
+            a => kind == Kind.Delete
+                ? Rooms.DeleteAsync(a, room.Id, room.Version, _leaving.Token)
+                : Rooms.SetActiveAsync(a, room.Id, false, room.Version, _leaving.Token), _leaving.Token);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _stale = true;
+            _dialogError = result.ReferenceId is null ? result.Message : $"{result.Message} Reference: {result.ReferenceId}";
+            return;
+        }
+
+        _pending = null;
+        _success = kind == Kind.Delete ? $"{room.Name} was deleted." : $"{room.Name} was deactivated.";
+        await LoadAsync();
+        _focusTable = kind == Kind.Delete;
+    }
+
+    private async Task ActivateAsync(RoomRow room)
+    {
+        if (_busy) return;
+        _busy = true;
+        _success = _actionError = _actionReference = null;
+        var result = await AdminCalls.RunAsync(State, Logger, "activating a room",
+            a => Rooms.SetActiveAsync(a, room.Id, true, room.Version, _leaving.Token), _leaving.Token);
+        _busy = false;
+        if (result.Ok)
+            _success = $"{room.Name} is active again.";
+        else
+        {
+            _actionError = result.Message;
+            _actionReference = result.ReferenceId;
+        }
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusTable || _result is null) return;
+        _focusTable = false;
+
+        // The button that opened the dialog is gone with its row.
+        await Focus.ByIdAsync(_result.Items.Count > 0 ? "rooms-caption" : "page-title");
+    }
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

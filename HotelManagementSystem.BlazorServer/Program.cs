@@ -1,30 +1,21 @@
 #nullable enable
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Business.Catalog;
-using Business.Core;
 using Business.Images;
-using Business.Persistence;
 using Business.Rooms;
 using HotelManagementSystem.BlazorServer.Auth;
-using HotelManagementSystem.BlazorServer.Data;
 using HotelManagementSystem.BlazorServer.Hosting;
 using HotelManagementSystem.BlazorServer.Services;
 using HotelManagementSystem.Hosting;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace HotelManagementSystem.BlazorServer;
 
@@ -52,19 +43,6 @@ public class Program
         services.AddExceptionHandler<AdminExceptionHandler>();
         services.AddProblemDetails();
 
-        services.AddOptions<ImageOptions>()
-            .BindConfiguration("")
-            .PostConfigure<IConfiguration, IWebHostEnvironment>((options, configuration, environment) =>
-            {
-                var root = configuration["Images:Root"];
-                options.Root = Path.GetFullPath(
-                    string.IsNullOrWhiteSpace(root) ? Path.Combine("wwwroot", "RoomImages") : root,
-                    environment.ContentRootPath);
-            })
-            .Validate(o => ImageOptions.IsHttpAddress(o.ImageUrl),
-                "Setting 'ImageUrl' is required and must be an http or https address.")
-            .ValidateOnStart();
-
         var keysPath = builder.Configuration["DataProtection:KeysPath"];
         if (!string.IsNullOrWhiteSpace(keysPath))
             services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath));
@@ -76,11 +54,8 @@ public class Program
         services.AddCatalog();
         services.AddRooms();
 
-        // The old repositories and image upload stay until the room pages of task 3.5 replace them.
-        services.AddScoped<IHotelRepository, HotelRepository>();
-        services.AddScoped<IHotelImagesRepository, HotelImagesRepository>();
-        services.AddScoped<IFileUpload, FileUpload>();
         services.AddScoped<Notices>();
+        services.AddScoped<Focus>();
 
         var app = builder.Build();
 
@@ -99,7 +74,6 @@ public class Program
         }
 
         app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
-        UseRoomImages(app);
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -111,27 +85,6 @@ public class Program
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
         return app;
-    }
-
-    // Room images are uploaded at run time, which MapStaticAssets does not serve. Only image types are served.
-    private static void UseRoomImages(WebApplication app)
-    {
-        var root = app.Services.GetRequiredService<IOptions<ImageOptions>>().Value.Root;
-        Directory.CreateDirectory(root);
-
-        var types = new FileExtensionContentTypeProvider(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            [".jpg"] = "image/jpeg",
-            [".jpeg"] = "image/jpeg",
-            [".png"] = "image/png",
-        });
-        app.UseStaticFiles(new StaticFileOptions
-        {
-            FileProvider = new PhysicalFileProvider(root),
-            RequestPath = ImageOptions.RequestPath,
-            ContentTypeProvider = types,
-            OnPrepareResponse = context => context.Context.Response.Headers.XContentTypeOptions = "nosniff",
-        });
     }
 
     private static async Task RemoveUnusedImagesAsync(WebApplication app)

@@ -24,7 +24,7 @@ public sealed class AdminHostingTests
     }
 
     [Fact]
-    public async Task The_catalogue_services_are_registered_and_the_old_ones_remain_for_the_old_screens()
+    public async Task The_catalogue_services_are_registered_and_the_old_repositories_are_not()
     {
         await using var host = AdminHost.Create();
         using var _ = host.CreateClient();
@@ -35,7 +35,8 @@ public sealed class AdminHostingTests
         Assert.NotNull(services.GetRequiredService<global::Business.Catalog.IHotelAdminService>());
         Assert.NotNull(services.GetRequiredService<global::Business.Catalog.ICatalogAdminService>());
         Assert.NotNull(services.GetRequiredService<global::Business.Images.IImageStore>());
-        Assert.NotNull(services.GetRequiredService<global::Business.Core.IHotelRepository>());
+        Assert.Null(services.GetService<global::Business.Core.IHotelRepository>());
+        Assert.Null(services.GetService<global::Business.Core.IHotelImagesRepository>());
     }
 
     [Fact]

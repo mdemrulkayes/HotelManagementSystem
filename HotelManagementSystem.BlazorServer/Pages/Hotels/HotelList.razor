@@ -1,0 +1,115 @@
+@page "/hotels"
+@attribute [Authorize(Roles = AdminAccess.AdminOnly)]
+@implements IDisposable
+@using System.Threading
+@using Business.Catalog
+@using Microsoft.Extensions.Logging
+@inject IHotelAdminService Hotels
+@inject AuthenticationStateProvider State
+@inject Notices Notices
+@inject ILogger<HotelList> Logger
+
+<PageTitle>Hotels - Hotel Admin</PageTitle>
+<PageHeader Title="Hotels">
+    <Actions>
+        <a class="btn btn-primary" href="hotels/create">New hotel</a>
+    </Actions>
+</PageHeader>
+
+@if (_success is not null)
+{
+    <Banner Tone="Tone.Success" Text="@_success" OnDismiss="() => _success = null" />
+}
+
+@if (_loadMessage is not null)
+{
+    <ErrorState Message="@_loadMessage" ReferenceId="@_referenceId" OnRetry="LoadAsync" />
+}
+else if (_hotels is null)
+{
+    <LoadingState What="hotels" />
+}
+else if (_hotels.Count == 0)
+{
+    <EmptyState Title="No hotels yet." Text="Add a hotel before you add rooms.">
+        <a class="btn btn-secondary" href="hotels/create">New hotel</a>
+    </EmptyState>
+}
+else
+{
+    <p role="status" class="result-count">@(_hotels.Count == 1 ? "1 hotel" : $"{_hotels.Count} hotels")</p>
+    <table class="data-table" role="table">
+        <caption class="visually-hidden">Hotels</caption>
+        <thead role="rowgroup">
+            <tr role="row">
+                <th scope="col" role="columnheader">Name</th>
+                <th scope="col" role="columnheader">Address</th>
+                <th scope="col" role="columnheader">Time zone</th>
+                <th scope="col" role="columnheader" class="num">Tax %</th>
+                <th scope="col" role="columnheader" class="num">Cancel days</th>
+                <th scope="col" role="columnheader" class="num">Rooms</th>
+                <th scope="col" role="columnheader">Status</th>
+                <th scope="col" role="columnheader">Actions</th>
+            </tr>
+        </thead>
+        <tbody role="rowgroup">
+            @foreach (var hotel in _hotels)
+            {
+                <tr role="row" @key="hotel.Id">
+                    <th scope="row" role="rowheader" data-label="Name">@hotel.Name</th>
+                    <td role="cell" data-label="Address">@hotel.Address</td>
+                    <td role="cell" data-label="Time zone">@hotel.TimeZone</td>
+                    <td role="cell" class="num" data-label="Tax %">@hotel.TaxPercent.ToString("0.##", CultureInfo.InvariantCulture)</td>
+                    <td role="cell" class="num" data-label="Cancel days">@hotel.CancellationWindowDays</td>
+                    <td role="cell" class="num" data-label="Rooms">@hotel.RoomCount</td>
+                    <td role="cell" data-label="Status">
+                        <span class="badge @(hotel.IsActive ? "badge-success" : "badge-neutral")">@(hotel.IsActive ? "Active" : "Inactive")</span>
+                    </td>
+                    <td role="cell" data-label="Actions">
+                        <div class="row-actions">
+                            <a class="btn btn-secondary" href="@($"hotels/edit/{hotel.Id}")">Edit<span class="visually-hidden">@(" " + hotel.Name)</span></a>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private readonly CancellationTokenSource _leaving = new();
+    private IReadOnlyList<HotelRow>? _hotels;
+    private string? _success;
+    private string? _loadMessage;
+    private string? _referenceId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The route already refuses others; this keeps the data unread if the page is ever rendered elsewhere.
+        if (await AdminAccess.ActorAsync(State) is null) return;
+
+        _success = Notices.Take();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadMessage = _referenceId = null;
+        _hotels = null;
+        var (rows, result) = await AdminCalls.QueryAsync(State, Logger, "loading the hotels",
+            a => Hotels.ListAsync(a, _leaving.Token), _leaving.Token);
+        if (result.Ok)
+            _hotels = rows;
+        else
+        {
+            _loadMessage = result.Message;
+            _referenceId = result.ReferenceId;
+        }
+    }
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

@@ -13,6 +13,12 @@ public static class AdminAccess
     /// <summary>For <c>[Authorize(Roles = ...)]</c>.</summary>
     public const string Roles = AppRoles.Admin + "," + AppRoles.Developer;
 
+    /// <summary>For the pages only an Admin may open: hotels, room types and amenities (requirements section 4).</summary>
+    public const string AdminOnly = AppRoles.Admin;
+
+    public static bool IsAdmin(ClaimsPrincipal user) =>
+        user.Identity?.IsAuthenticated == true && user.IsInRole(AppRoles.Admin);
+
     public static bool IsAllowed(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true && (user.IsInRole(AppRoles.Admin) || user.IsInRole(AppRoles.Developer));
 

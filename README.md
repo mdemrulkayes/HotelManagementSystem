@@ -29,8 +29,8 @@ realm `hms`, builds the images, prepares the database and starts the apps. It is
 | `-BackupConfirmed` | Upgrade a database that holds data, after you backed it up |
 | `-ImportImages <folder>` | Copy the room images of an old installation into the images volume |
 
-Room photos of an upgraded installation: `-ImportImages` copies the files, but the sites show them again only after
-the catalogue upgrade (delivery slice 3), because the old database stores the old site's full address.
+Room photos of an upgraded installation: copy the old site's photo folder with `-ImportImages`. The upgrade report lists
+photos whose file is missing; the sites show a placeholder for them.
 
 Settings are described in `.env.example`; sign-in providers in `config/auth.env.example`.
 Logs: `docker compose logs hms-api hms-admin hms-guest`. Stop the apps with `docker compose down`; the volumes

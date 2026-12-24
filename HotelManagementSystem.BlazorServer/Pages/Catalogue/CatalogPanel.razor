@@ -1,0 +1,270 @@
+@implements IDisposable
+@using System.Threading
+@using Business.Catalog
+@using Common.Contracts.Shared
+@using Microsoft.Extensions.Logging
+@inject ICatalogAdminService Catalog
+@inject AuthenticationStateProvider State
+@inject Focus Focus
+@inject ILogger<CatalogPanel> Logger
+
+<section class="panel catalog-panel" aria-labelledby="@Prefix-heading">
+    <h2 id="@Prefix-heading" tabindex="-1">@Heading</h2>
+
+    <form class="catalog-add" @onsubmit="AddAsync" novalidate>
+        <Field Id="@($"{Prefix}-new")" Label="@($"New {Singular} name")" Error="@_addError" Context="field">
+            <input type="text" @bind="_newName" @bind:event="oninput" @attributes="field.Attributes" autocomplete="off" />
+        </Field>
+        <Button Type="submit" Label="@AddLabel" Busy="_adding" BusyLabel="Adding..." />
+    </form>
+
+    <p class="catalog-status" role="status">@_status</p>
+    @if (_notice is not null)
+    {
+        <Banner Tone="Tone.Warning" Text="@_notice" />
+    }
+
+    @if (_loadMessage is not null)
+    {
+        <ErrorState Message="@_loadMessage" ReferenceId="@_loadReference" OnRetry="LoadAsync" />
+    }
+    else if (_rows is null)
+    {
+        <LoadingState What="@Heading.ToLowerInvariant()" />
+    }
+    else if (_rows.Count == 0)
+    {
+        <p>@EmptyText</p>
+    }
+    else
+    {
+        <table class="data-table" role="table">
+            <caption id="@Prefix-caption" class="visually-hidden" tabindex="-1">@Heading</caption>
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th scope="col" role="columnheader">Name</th>
+                    <th scope="col" role="columnheader" class="num">Rooms</th>
+                    <th scope="col" role="columnheader">Actions</th>
+                </tr>
+            </thead>
+            <tbody role="rowgroup">
+                @foreach (var row in _rows)
+                {
+                    <tr role="row" @key="row.Id">
+                        @if (_editId == row.Id)
+                        {
+                            <td role="cell" data-label="Name" @onkeydown="e => OnEditKeyAsync(row, e, true)">
+                                <Field Id="@($"{Prefix}-edit")" Label="@($"New name for {row.Name}")" Error="@_editError" Context="field">
+                                    <input type="text" @bind="_editName" @bind:event="oninput" @attributes="field.Attributes" autocomplete="off" />
+                                </Field>
+                            </td>
+                            <td role="cell" class="num" data-label="Rooms">@Rooms(row.RoomCount)</td>
+                            <td role="cell" data-label="Actions" @onkeydown="e => OnEditKeyAsync(row, e, false)">
+                                <div class="row-actions">
+                                    <Button Busy="_renaming" BusyLabel="Saving..." OnClick="_ => RenameAsync(row)">
+                                        Save<span class="visually-hidden">@(" " + row.Name)</span>
+                                    </Button>
+                                    <Button Variant="ButtonVariant.Secondary" Disabled="_renaming" OnClick="_ => CancelEditAsync(row)">
+                                        Cancel<span class="visually-hidden">@(" renaming " + row.Name)</span>
+                                    </Button>
+                                </div>
+                            </td>
+                        }
+                        else
+                        {
+                            <th scope="row" role="rowheader" data-label="Name">@row.Name</th>
+                            <td role="cell" class="num" data-label="Rooms">@Rooms(row.RoomCount)</td>
+                            <td role="cell" data-label="Actions">
+                                <div class="row-actions">
+                                    <Button id="@($"{Prefix}-rename-{row.Id}")" Variant="ButtonVariant.Secondary" OnClick="_ => StartEdit(row)">
+                                        Rename<span class="visually-hidden">@(" " + row.Name)</span>
+                                    </Button>
+                                    <Button Variant="ButtonVariant.Secondary" class="btn-delete" OnClick="_ => AskDelete(row)">
+                                        Delete<span class="visually-hidden">@(" " + row.Name)</span>
+                                    </Button>
+                                </div>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+<Dialog Open="_pending is not null" Title="@($"Delete {_pending?.Name}?")" ConfirmLabel="@($"Delete {Singular}")"
+        CancelLabel="@($"Keep {Singular}")" Danger Busy="_deleting" BusyLabel="Deleting..." Error="@_deleteError"
+        OnConfirm="DeleteAsync" OnCancel="() => _pending = null">
+    <p>It is removed from the list and from the room form.</p>
+</Dialog>
+
+@code {
+    private readonly CancellationTokenSource _leaving = new();
+    private IReadOnlyList<CatalogRow>? _rows;
+    private CatalogRow? _pending;
+    private string _newName = "";
+    private string _editName = "";
+    private int? _editId;
+    private string? _addError;
+    private string? _editError;
+    private string? _deleteError;
+    private string? _status;
+    private string? _notice;
+    private string? _loadMessage;
+    private string? _loadReference;
+    private bool _adding;
+    private bool _renaming;
+    private bool _deleting;
+    private string? _focusId;
+
+    [Parameter, EditorRequired] public CatalogKind Kind { get; set; }
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+    /// <summary>Lower case, for sentences: "room type".</summary>
+    [Parameter, EditorRequired] public string Singular { get; set; } = "";
+    [Parameter, EditorRequired] public string AddLabel { get; set; } = "";
+    [Parameter, EditorRequired] public string EmptyText { get; set; } = "";
+
+    private string Prefix => Kind == CatalogKind.RoomType ? "types" : "amenities";
+
+    private static string Rooms(int count) => count == 1 ? "1 room" : $"{count} rooms";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The route already refuses others; this keeps the data unread if the panel is ever rendered elsewhere.
+        if (await AdminAccess.ActorAsync(State) is null) return;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadMessage = _loadReference = null;
+        _rows = null;
+        var (rows, result) = await AdminCalls.QueryAsync(State, Logger, $"loading {Heading.ToLowerInvariant()}",
+            a => Catalog.ListAsync(a, Kind, _leaving.Token), _leaving.Token);
+        if (result.Ok)
+            _rows = rows;
+        else
+        {
+            _loadMessage = result.Message;
+            _loadReference = result.ReferenceId;
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        if (_adding) return;
+        _adding = true;
+        _addError = _status = _notice = null;
+        var name = _newName;
+        var result = await AdminCalls.RunAsync(State, Logger, $"adding a {Singular}",
+            a => Catalog.SaveAsync(a, Kind, null, name, _leaving.Token), _leaving.Token);
+        _adding = false;
+        if (result.Ok)
+        {
+            _newName = "";
+            _status = $"{name.Trim()} was added.";
+            await LoadAsync();
+        }
+        else
+        {
+            _addError = Describe(result);
+        }
+        _focusId = $"{Prefix}-new";
+    }
+
+    private void StartEdit(CatalogRow row)
+    {
+        _status = _notice = _editError = null;
+        _editId = row.Id;
+        _editName = row.Name;
+        _focusId = $"{Prefix}-edit";
+    }
+
+    private async Task CancelEditAsync(CatalogRow row)
+    {
+        _editId = null;
+        _editError = null;
+        // The row is drawn again, so the button that opened the edit is a new element.
+        await Task.Yield();
+        _focusId = $"{Prefix}-rename-{row.Id}";
+    }
+
+    private async Task OnEditKeyAsync(CatalogRow row, KeyboardEventArgs e, bool fromInput)
+    {
+        if (e.Key == "Escape")
+            await CancelEditAsync(row);
+        else if (e.Key == "Enter" && fromInput)
+            await RenameAsync(row);
+    }
+
+    private async Task RenameAsync(CatalogRow row)
+    {
+        if (_renaming) return;
+        _renaming = true;
+        _editError = null;
+        var name = _editName;
+        var result = await AdminCalls.RunAsync(State, Logger, $"renaming a {Singular}",
+            a => Catalog.SaveAsync(a, Kind, row.Id, name, _leaving.Token), _leaving.Token);
+        _renaming = false;
+        if (result.Ok)
+        {
+            _editId = null;
+            _status = $"{row.Name} is now {name.Trim()}.";
+            await LoadAsync();
+            _focusId = $"{Prefix}-rename-{row.Id}";
+        }
+        else
+        {
+            _editError = Describe(result);
+            _focusId = $"{Prefix}-edit";
+        }
+    }
+
+    private void AskDelete(CatalogRow row)
+    {
+        _status = _notice = _deleteError = null;
+        if (row.RoomCount > 0)
+        {
+            _notice = $"{row.Name} is used by {Rooms(row.RoomCount)}. Change those rooms first.";
+            return;
+        }
+        _pending = row;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_deleting || _pending is not { } row) return;
+        _deleting = true;
+        _deleteError = null;
+        var result = await AdminCalls.RunAsync(State, Logger, $"deleting a {Singular}",
+            a => Catalog.DeleteAsync(a, Kind, row.Id, _leaving.Token), _leaving.Token);
+        _deleting = false;
+        if (!result.Ok)
+        {
+            _deleteError = Describe(result);
+            return;
+        }
+
+        _pending = null;
+        _status = $"{row.Name} was deleted.";
+        await LoadAsync();
+        // The row that had focus is gone.
+        _focusId = _rows is { Count: > 0 } ? $"{Prefix}-caption" : $"{Prefix}-heading";
+    }
+
+    private static string Describe(CallResult result) =>
+        result.ReferenceId is null ? result.Message : $"{result.Message} Reference: {result.ReferenceId}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusId is not { } id) return;
+        _focusId = null;
+        await Focus.ByIdAsync(id);
+    }
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

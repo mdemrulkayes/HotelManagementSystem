@@ -8,19 +8,22 @@
 <PageHeader Title="Access denied" />
 <Banner Tone="Tone.Danger" Text="@Message" />
 <div class="form-actions">
-    @if (_status == LinkStatus.Ok)
+    @if (_staff)
     {
-        @* A full page load: the server decides again where this person may go. *@
-        <a class="btn btn-secondary" href="/" data-enhance-nav="false">Go home</a>
+        @* A role that opens the admin site but not this page: rooms are open to every staff role. *@
+        <a class="btn btn-secondary" href="hotel-rooms">Go to rooms</a>
     }
-    <SignOutForm />
+    @* Home would lead straight back here for a person without a staff role, so the way out is another account. *@
+    <SignOutForm Label="@(_staff ? "Sign out" : "Sign out and use another account")" />
 </div>
 
 @code {
+    public const string StaffText = "Your role can't open this page. Rooms are open to you.";
     public const string NoRoleText = "This account can't use the admin site. Ask an administrator for access.";
 
     private LinkStatus _status;
     private string _provider = "";
+    private bool _staff;
 
     [CascadingParameter] private Task<AuthenticationState> State { get; set; } = default!;
 
@@ -30,6 +33,7 @@
             + $"{_provider}. Ask the hotel to verify it, then sign in again.",
         LinkStatus.LinkedElsewhere => "We couldn't connect your earlier bookings. That account is linked to a different "
             + "sign-in. Sign in the way you did before, or ask the hotel for help.",
+        _ when _staff => StaffText,
         _ => NoRoleText,
     };
 
@@ -37,6 +41,8 @@
     {
         var user = (await State).User;
         if (user.Identity?.IsAuthenticated != true) return;
+
+        _staff = AdminAccess.IsAllowed(user);
 
         var account = AccountClaims.Read(user);
         _status = account.LinkStatus;

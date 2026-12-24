@@ -57,8 +57,6 @@ services:
       <<: *database
       ASPNETCORE_ENVIRONMENT: ${HMS_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: "8080"
-      # Until slice 3 the admin site stores and serves the room images itself.
-      ImageUrl: http://localhost:5102
       Images__Root: /data/images
       DataProtection__KeysPath: /data/keys
       Images__PublicBaseUrl: http://localhost:5101
@@ -80,8 +78,6 @@ services:
     environment:
       GUEST_API_BASE_URL: http://localhost:5101/api/
       GUEST_CSP_ORIGINS: ${GUEST_CSP_ORIGINS:-http://localhost:8180}
-      # Room images come from the admin site until slice 3.
-      GUEST_CSP_IMG_ORIGINS: http://localhost:5102
     ports:
       - "127.0.0.1:5103:8080"
     healthcheck:

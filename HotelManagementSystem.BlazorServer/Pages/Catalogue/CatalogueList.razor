@@ -1,0 +1,13 @@
+@page "/types-and-amenities"
+@attribute [Authorize(Roles = AdminAccess.AdminOnly)]
+@using Business.Catalog
+
+<PageTitle>Types and amenities - Hotel Admin</PageTitle>
+<PageHeader Title="Types and amenities" />
+
+<div class="catalog-columns">
+    <CatalogPanel Kind="CatalogKind.RoomType" Heading="Room types" Singular="room type" AddLabel="Add type"
+                  EmptyText="No room types yet. Add one above." />
+    <CatalogPanel Kind="CatalogKind.Amenity" Heading="Amenities" Singular="amenity" AddLabel="Add amenity"
+                  EmptyText="No amenities yet. Add one above." />
+</div>

@@ -8,6 +8,7 @@ using Common.Contracts.Accounts;
 using HotelManagementSystem.BlazorServer;
 using HotelManagementSystem.BlazorServer.Auth;
 using HotelManagementSystem.BlazorServer.Services;
+using HotelManagementSystem.BlazorServer.Shared;
 using HotelManagementSystem.UnitTests.Platform;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -29,6 +30,9 @@ public sealed class AccessTests : BunitContext
 
     private static readonly string[] OpenRoutes = ["/login", "/unauthorize", "/not-found"];
     private const string SignOutPage = "/logout";
+
+    /// <summary>Hotels, room types and amenities are for an Admin only (requirements section 4).</summary>
+    private static readonly string[] AdminOnlyRoutes = ["/hotels", "/hotels/create", "/hotels/edit/{Id:int}", "/types-and-amenities"];
 
     /// <summary>Every routable page of the admin site, so that a new one is covered without being listed.</summary>
     private static readonly IReadOnlyList<(Type Page, string Template)> Pages = typeof(Program).Assembly.GetTypes()
@@ -58,6 +62,12 @@ public sealed class AccessTests : BunitContext
     private static CancellationToken Token => Xunit.TestContext.Current.CancellationToken;
 
     [Fact]
+    public void The_admin_only_pages_all_exist()
+    {
+        Assert.Equal(AdminOnlyRoutes.Order(), Pages.Select(p => p.Template).Intersect(AdminOnlyRoutes).Order());
+    }
+
+    [Fact]
     public void Every_page_needs_an_admin_role_unless_it_is_listed_here()
     {
         Assert.NotEmpty(Pages);
@@ -68,6 +78,8 @@ public sealed class AccessTests : BunitContext
                 Assert.Empty(authorize);
             else if (template == SignOutPage)
                 Assert.Single(authorize);
+            else if (AdminOnlyRoutes.Contains(template))
+                Assert.True(authorize.Any(a => a.Roles == AdminAccess.AdminOnly), $"{template} is not for an Admin only.");
             else
                 Assert.True(authorize.Any(a => a.Roles == AdminAccess.Roles), $"{template} is not protected.");
         }
@@ -111,7 +123,8 @@ public sealed class AccessTests : BunitContext
 
         foreach (var address in ProtectedAddresses)
         {
-            var allowed = role != AppRoles.User || address == SignOutPage;
+            var adminOnly = AdminOnlyRoutes.Any(r => r.Replace("{Id:int}", "1") == address);
+            var allowed = role == AppRoles.Admin || (role == AppRoles.Developer && !adminOnly) || address == SignOutPage;
             var response = await client.GetAsync(address, Token);
 
             Assert.True(response.StatusCode == (allowed ? HttpStatusCode.OK : HttpStatusCode.Forbidden),
@@ -154,6 +167,32 @@ public sealed class AccessTests : BunitContext
         Assert.DoesNotContain(page.FindAll("nav a"), a => a.GetAttribute("href") is "hotel-rooms" or "profile");
     }
 
+    [Theory]
+    [InlineData("/hotels")]
+    [InlineData("/hotels/create")]
+    [InlineData("/types-and-amenities")]
+    public void A_developer_on_an_admin_page_is_told_so_and_led_to_the_rooms(string route)
+    {
+        var page = Open(route, FakeState.Principal(AppRoles.Developer));
+
+        Assert.Equal("Access denied", page.Find("h1").TextContent);
+        Assert.Equal(AccessDenied.StaffText, page.Find(".banner p").TextContent);
+        Assert.Equal("hotel-rooms", page.Find("main a.btn").GetAttribute("href"));
+        Assert.Equal(["hotel-rooms", "profile"], page.Find(".sidebar nav").QuerySelectorAll("a").Select(a => a.GetAttribute("href")));
+    }
+
+    [Fact]
+    public void A_signed_in_person_without_a_staff_role_is_not_sent_home_to_the_same_text()
+    {
+        var page = Open("/hotel-rooms", FakeState.Principal(AppRoles.User));
+
+        Assert.DoesNotContain("Go home", page.Markup);
+        Assert.Empty(page.FindAll("main a.btn"));
+        var button = page.Find("main form button");
+        Assert.Equal("Sign out and use another account", button.TextContent);
+        Assert.Equal("/auth/signout", page.Find("main form").GetAttribute("action"));
+    }
+
     [Fact]
     public void A_visitor_inside_the_app_is_asked_to_sign_in()
     {
@@ -166,12 +205,15 @@ public sealed class AccessTests : BunitContext
     [Theory]
     [InlineData(AppRoles.Admin)]
     [InlineData(AppRoles.Developer)]
-    public void An_admin_role_sees_rooms_profile_and_sign_out(string role)
+    public void An_admin_role_sees_rooms_profile_and_sign_out_and_only_an_admin_sees_the_catalogue(string role)
     {
         var page = Open("/profile", FakeState.Principal(role));
 
         var navigation = page.Find(".sidebar nav");
-        Assert.Equal(["hotel-rooms", "profile"], navigation.QuerySelectorAll("a").Select(a => a.GetAttribute("href")));
+        string[] expected = role == AppRoles.Admin
+            ? ["hotel-rooms", "hotels", "types-and-amenities", "profile"]
+            : ["hotel-rooms", "profile"];
+        Assert.Equal(expected, navigation.QuerySelectorAll("a").Select(a => a.GetAttribute("href")));
         Assert.Equal("/auth/signout", navigation.QuerySelector("form")!.GetAttribute("action"));
         Assert.Single(page.FindAll(".profile"));
     }
