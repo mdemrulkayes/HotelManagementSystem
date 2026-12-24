@@ -47,13 +47,28 @@ public sealed class ProcessSession(
         if (known is null)
             return Reject(session, "the booking does not exist");
         if (!string.Equals(session.Currency, BookingRules.ProviderCurrency, StringComparison.Ordinal))
-            return Reject(session, "the currency is wrong");
+            return await RejectForReviewAsync(session, bookingId, "the currency is wrong", ct);
         if (session.AmountTotalCents != BookingRules.ToCents(known.Total))
-            return Reject(session, "the amount is wrong");
+            return await RejectForReviewAsync(session, bookingId, "the amount is wrong", ct);
 
         var outcome = await rooms.RunAsync(known.RoomId, (locked, token) => ConfirmAsync(locked, session, bookingId, known, token), ct);
         logger.LogInformation("Payment session {SessionId} for booking {BookingId} processed: {Outcome}", sessionId, bookingId, outcome);
         return new ProcessResult(outcome, session.State, true);
+    }
+
+    /// <summary>
+    /// Money was taken for a known booking but not as quoted: nothing is confirmed, and the booking is marked for an
+    /// Admin once (an existing note is never replaced). The note holds the session id and the reason, no guest details.
+    /// </summary>
+    private async Task<ProcessResult> RejectForReviewAsync(PaymentSession session, int bookingId, string reason, CancellationToken ct)
+    {
+        var note = $"Paid session {session.Id} was not accepted: {reason}.";
+        if (note.Length > Booking.ReviewNoteMaxLength)
+            note = note[..Booking.ReviewNoteMaxLength];
+        await using var db = await contexts.CreateDbContextAsync(ct);
+        await db.Bookings.Where(b => b.Id == bookingId && !b.NeedsReview && b.LegacyIsPaid == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(b => b.NeedsReview, true).SetProperty(b => b.ReviewNote, note), ct);
+        return Reject(session, reason);
     }
 
     private ProcessResult Reject(PaymentSession session, string reason)

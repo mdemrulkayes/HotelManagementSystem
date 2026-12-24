@@ -15,5 +15,7 @@ public static class PaymentsServiceCollectionExtensions
         .AddScoped<ReleaseHold>()
         .AddScoped<CheckPayment>()
         .AddScoped<AbandonCheckout>()
-        .AddScoped<SettleHold>();
+        .AddScoped<SettleHold>()
+        .AddScoped<ProcessRefund>()
+        .AddScoped<RefundNotice>();
 }
