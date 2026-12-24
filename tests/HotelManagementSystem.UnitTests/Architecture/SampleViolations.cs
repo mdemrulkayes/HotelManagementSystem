@@ -64,3 +64,34 @@ namespace HotelManagementSystem.UnitTests.Architecture.Sample.Shared
         public Bookings.PastTheDoor? Door { get; set; }
     }
 }
+
+namespace HotelManagementSystem.UnitTests.Architecture.Sample.Shared
+{
+    /// <summary>The one class that may begin a transaction.</summary>
+    internal sealed class RoomLock(Microsoft.EntityFrameworkCore.DbContext db)
+    {
+        public async Task RunAsync() => await (await db.Database.BeginTransactionAsync()).CommitAsync();
+    }
+}
+
+namespace HotelManagementSystem.UnitTests.Architecture.Sample.Rooms
+{
+    internal sealed class BeginsInAsyncBody(Microsoft.EntityFrameworkCore.DbContext db)
+    {
+        public async Task RunAsync()
+        {
+            await Task.Yield();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+        }
+    }
+
+    internal sealed class BeginsInLambda(Microsoft.EntityFrameworkCore.DbContext db)
+    {
+        public Func<object> Make() => () => db.Database.BeginTransaction();
+    }
+
+    internal sealed class SavesWithoutTransaction(Microsoft.EntityFrameworkCore.DbContext db)
+    {
+        public Task<int> RunAsync() => db.SaveChangesAsync();
+    }
+}

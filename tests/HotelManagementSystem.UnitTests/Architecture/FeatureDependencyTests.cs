@@ -44,4 +44,31 @@ public sealed class FeatureDependencyTests
         Assert.Contains(found, v => v.StartsWith("Shared.FromShared", StringComparison.Ordinal));
         Assert.DoesNotContain(found, v => v.Contains("Allowed", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Only_the_room_lock_begins_a_transaction() =>
+        Assert.Empty(TransactionRules.Violations(Business, "Business"));
+
+    /// <summary>The business assembly really contains the lock and it really begins one, so the test above is not empty.</summary>
+    [Fact]
+    public void The_room_lock_is_read_and_does_begin_a_transaction()
+    {
+        var calls = Business.Types.Where(t => t.FullName.StartsWith("Business.Shared.RoomLock", StringComparison.Ordinal))
+            .SelectMany(t => t.Dependencies).OfType<ArchUnitNET.Domain.Dependencies.MethodCallDependency>()
+            .Select(d => d.TargetMember.Name);
+
+        Assert.Contains(calls, name => name.StartsWith("BeginTransaction", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_transaction_begun_elsewhere_is_found_in_a_method_body_and_a_lambda_but_not_in_the_lock()
+    {
+        var found = TransactionRules.Violations(Tests, Sample)
+            .Select(v => v.Replace(Sample + ".", "", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains(found, v => v.StartsWith("Rooms.BeginsInAsyncBody", StringComparison.Ordinal));
+        Assert.Contains(found, v => v.StartsWith("Rooms.BeginsInLambda", StringComparison.Ordinal));
+        Assert.DoesNotContain(found, v => v.Contains("SavesWithoutTransaction", StringComparison.Ordinal));
+        Assert.DoesNotContain(found, v => v.StartsWith("Shared.RoomLock", StringComparison.Ordinal));
+    }
 }

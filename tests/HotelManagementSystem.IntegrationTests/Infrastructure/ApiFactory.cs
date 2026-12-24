@@ -36,6 +36,7 @@ internal sealed class ApiFactory(string connectionString, IReadOnlyList<IApiProv
                      ["Cors:GuestOrigins"] = $"{Origin};{SecondOrigin}",
                      ["Email:Host"] = "",
                      ["Stripe:ApiKey"] = "",
+                     ["Images:PublicBaseUrl"] = "http://api.example.test",
                  }.Concat(Providers.SelectMany(p => p.Settings())))
             builder.UseSetting(key, value);
 

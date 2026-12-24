@@ -33,13 +33,14 @@ internal static class ApiProcess
             string[] prefixes =
             [
                 "ASPNETCORE_", "DOTNET_ENVIRONMENT", "ConnectionStrings", "Authentication", "Cors", "Email", "Stripe",
-                "Upgrade", "WasmUrl", "Seed",
+                "Upgrade", "WasmUrl", "Seed", "Images",
             ];
             foreach (var name in start.Environment.Keys.ToList()
                          .Where(k => prefixes.Any(p => k.StartsWith(p, StringComparison.OrdinalIgnoreCase))))
                 start.Environment.Remove(name);
 
             start.Environment["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
+            start.Environment["Images__PublicBaseUrl"] = "http://api.example.test";
             start.Environment["Upgrade__ReportPath"] = Path.Combine(emptyFolder.FullName, "upgrade-report.md");
             foreach (var (key, value) in settings)
                 start.Environment[key.Replace(":", "__")] = value;

@@ -21,6 +21,8 @@ internal static class FeatureRules
         ("Rooms", "Images", "IImageStore"),
     ];
 
+    public static bool IsOld(string area) => Old.Contains(area);
+
     public static IReadOnlyList<string> Violations(ArchUnitNET.Domain.Architecture architecture, string root)
     {
         var types = architecture.Types.ToList();

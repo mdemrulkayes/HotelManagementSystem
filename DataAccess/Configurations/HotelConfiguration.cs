@@ -19,8 +19,9 @@ internal sealed class HotelConfiguration : IEntityTypeConfiguration<Hotel>
         builder.Property(x => x.Address).IsRequired().HasMaxLength(Hotel.AddressMaxLength);
         builder.Property(x => x.TimeZoneId).IsRequired().HasMaxLength(Hotel.TimeZoneIdMaxLength);
         builder.Property(x => x.TaxPercent).HasPrecision(5, 2);
-        builder.Property(x => x.CancellationWindowDays).HasDefaultValue(2);
-        builder.Property(x => x.IsActive).HasDefaultValue(true);
+        // Never generated: otherwise EF leaves out 0 days or "inactive" on insert and the table default wins.
+        builder.Property(x => x.CancellationWindowDays).HasDefaultValue(2).ValueGeneratedNever();
+        builder.Property(x => x.IsActive).HasDefaultValue(true).ValueGeneratedNever();
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasIndex(x => x.NormalizedName).IsUnique();
     }

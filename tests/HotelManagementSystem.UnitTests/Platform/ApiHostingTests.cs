@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace HotelManagementSystem.UnitTests.Platform;
@@ -91,6 +92,9 @@ public sealed class ApiHostingTests
     [InlineData("Cors:GuestOrigins", "", "Cors:GuestOrigins")]
     [InlineData("Cors:GuestOrigins", "*", "Cors:GuestOrigins")]
     [InlineData("WasmUrl", "", "WasmUrl")]
+    [InlineData("Images:PublicBaseUrl", "", "Images:PublicBaseUrl")]
+    [InlineData("Images:PublicBaseUrl", "ftp://files.example.test", "Images:PublicBaseUrl")]
+    [InlineData("Images:PublicBaseUrl", "not an address", "Images:PublicBaseUrl")]
     public async Task A_bad_setting_stops_startup_and_is_named_without_its_value(string key, string value,
         string named)
     {
@@ -112,5 +116,37 @@ public sealed class ApiHostingTests
         var failure = Assert.ThrowsAny<OptionsValidationException>(() => host.CreateClient());
 
         Assert.Contains("Email:Security", failure.Message);
+    }
+
+    [Fact]
+    public async Task The_catalogue_services_are_registered_and_the_old_ones_remain_for_the_old_screens()
+    {
+        await using var host = ApiHost.Create();
+        using var _ = host.CreateClient();
+        using var scope = host.Services.CreateScope();
+        var services = scope.ServiceProvider;
+
+        Assert.NotNull(services.GetRequiredService<global::Business.Catalog.GetSearchOptions>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Rooms.SearchRooms>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Rooms.GetRoom>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Rooms.IRoomAdminService>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Catalog.IHotelAdminService>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Catalog.ICatalogAdminService>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Images.IImageStore>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Shared.RoomLock>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Shared.HotelClock>());
+        Assert.NotNull(services.GetRequiredService<global::Business.Core.IHotelRepository>());
+    }
+
+    [Fact]
+    public async Task The_image_folder_is_made_a_full_path_at_startup()
+    {
+        await using var host = ApiHost.Create(overrides: ("Images:Root", "relative-images"));
+        using var _ = host.CreateClient();
+
+        var root = host.Services.GetRequiredService<IOptions<global::Business.Images.ImageStoreOptions>>().Value.Root;
+
+        Assert.True(Path.IsPathRooted(root));
+        Assert.EndsWith("relative-images", root);
     }
 }

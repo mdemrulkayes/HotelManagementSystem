@@ -4,6 +4,8 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Business.Bookings;
+using Business.Catalog;
+using Business.Rooms;
 using HotelManagementSystem.Api.Controllers;
 using HotelManagementSystem.Api.Extension;
 using HotelManagementSystem.Api.Infrastructure.Auth;
@@ -47,6 +49,9 @@ public class Program
         services.AddHmsDatabase();
         services.RegisterServices();
         services.AddHmsAuthentication(builder.Configuration, builder.Environment);
+        services.AddHmsImages();
+        services.AddCatalog();
+        services.AddRooms();
         services.AddBookings();
         services.AddScoped<ICheckoutSessionReader, StripeCheckoutSessionReader>();
         services.AddHmsCors();
@@ -86,6 +91,9 @@ public class Program
             app.UseWhen(context => !context.Request.Path.StartsWithSegments("/health"),
                 branch => branch.UseHttpsRedirection());
         }
+
+        // Images are public and need neither a token nor CORS, so they are answered before routing.
+        app.UseHmsImages();
 
         app.UseRouting();
         app.UseCors(CorsExtensions.GuestPolicy);

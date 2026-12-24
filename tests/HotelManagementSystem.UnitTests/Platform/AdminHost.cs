@@ -11,6 +11,8 @@ internal static class AdminHost
         var settings = new Dictionary<string, string>
         {
             ["ConnectionStrings:DBCS"] = ApiHost.UnreachableDatabase,
+            ["Images:Root"] = ApiHost.ImageRoot,
+            ["Images:PublicBaseUrl"] = ApiHost.ImageBase,
         };
         foreach (var (key, value) in ApiHost.ProviderSettings())
             settings[key] = value;

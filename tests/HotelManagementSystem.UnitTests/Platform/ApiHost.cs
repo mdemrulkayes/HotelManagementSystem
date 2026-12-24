@@ -11,6 +11,12 @@ internal static class ApiHost
 
     public const string Origin = "http://guest.example.test:5103";
 
+    /// <summary>The address the images are said to be served from.</summary>
+    public const string ImageBase = "http://api.example.test:5101";
+
+    /// <summary>An empty images folder of this test run; hosts that need files are given their own.</summary>
+    public static readonly string ImageRoot = Path.Combine(Path.GetTempPath(), "hms-unit-images-" + Guid.NewGuid().ToString("N"));
+
     public static WebApplicationFactory<Api.Program> Create(string environment = "Production",
         params (string Key, string Value)[] overrides)
     {
@@ -20,6 +26,8 @@ internal static class ApiHost
             ["WasmUrl"] = Origin,
             ["Cors:GuestOrigins"] = Origin,
             ["Email:Host"] = "",
+            ["Images:Root"] = ImageRoot,
+            ["Images:PublicBaseUrl"] = ImageBase,
         };
         // A test that configures its own providers gets exactly those.
         const string Providers = "Authentication:Providers:";
@@ -55,6 +63,8 @@ internal static class ApiHost
         ["ConnectionStrings:DBCS"] = UnreachableDatabase,
         ["WasmUrl"] = Origin,
         ["Cors:GuestOrigins"] = Origin,
+        ["Images:Root"] = ImageRoot,
+        ["Images:PublicBaseUrl"] = ImageBase,
     });
 
     private static WebApplicationFactory<Api.Program> Build(string environment, Dictionary<string, string> settings)

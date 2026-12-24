@@ -4,8 +4,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Business.Catalog;
 using Business.Core;
+using Business.Images;
 using Business.Persistence;
+using Business.Rooms;
 using HotelManagementSystem.BlazorServer.Auth;
 using HotelManagementSystem.BlazorServer.Data;
 using HotelManagementSystem.BlazorServer.Hosting;
@@ -20,6 +23,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace HotelManagementSystem.BlazorServer;
@@ -68,12 +72,20 @@ public class Program
         services.AddRazorComponents().AddInteractiveServerComponents();
         services.AddHmsAdminAuthentication(builder.Configuration, builder.Environment);
 
+        services.AddHmsImages();
+        services.AddCatalog();
+        services.AddRooms();
+
+        // The old repositories and image upload stay until the room pages of task 3.5 replace them.
         services.AddScoped<IHotelRepository, HotelRepository>();
         services.AddScoped<IHotelImagesRepository, HotelImagesRepository>();
         services.AddScoped<IFileUpload, FileUpload>();
         services.AddScoped<Notices>();
 
         var app = builder.Build();
+
+        // Files that no room refers to and that are a day old come from uploads whose room was never saved (architecture 7).
+        app.Lifetime.ApplicationStarted.Register(() => _ = RemoveUnusedImagesAsync(app));
 
         app.UseReferenceId();
         app.UseExceptionHandler();
@@ -120,5 +132,20 @@ public class Program
             ContentTypeProvider = types,
             OnPrepareResponse = context => context.Context.Response.Headers.XContentTypeOptions = "nosniff",
         });
+    }
+
+    private static async Task RemoveUnusedImagesAsync(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IImageStore>()
+                .DeleteUnusedAsync(TimeSpan.FromHours(24), app.Lifetime.ApplicationStopping);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The site works without it; the next start tries again.
+            app.Logger.LogWarning(exception, "Unused room image files could not be removed");
+        }
     }
 }

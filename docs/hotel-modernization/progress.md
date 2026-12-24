@@ -35,8 +35,10 @@ Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check
 | Task | State | Files being edited |
 |---|---|---|
 | 3.1 Catalogue schema, upgrade step, demo data | Done. Lead: migration read, 311 of 311 unit tests with SQL Server, 154 integration tests incl. the upgrade test | |
-| 3.2 Services and use cases, with 3.3 image files | Running (`backend-engineer-api`) | `Common/**`, `Business/**`, `Api/**` |
-| 3.4 guest pages; 3.5 admin pages; 3.6 volumes; 3.7 tests | Waiting for 3.2 | |
+| 3.2 Services and use cases, with 3.3 image files | Done. Lead: code read, 500 of 500 unit tests with SQL Server, 154 of 154 integration tests. Room photos are capped at 20 per room (engineer's assumption) | |
+| 3.4 Guest search, filters, room page | Running (`backend-engineer-api`, main tree) | `BlazorWasm/**` except `Auth`, `Components/**`, `UnitTests/Guest/**` |
+| 3.5 Admin rooms, hotels, types and amenities | Running (`backend-engineer-api`, git worktree `wt-admin` in the session scratchpad, branch `wip/admin-catalogue`) | `BlazorServer/**` except `Auth`, `UnitTests/Admin/**` |
+| 3.6 Volumes and settings; 3.7 tests; removal of the old room code (lead) | Waiting for 3.4 and 3.5 | |
 
 The running stack is slice 2 (API and guest images of `3ebfb0f`, admin image with the session fix).
 
