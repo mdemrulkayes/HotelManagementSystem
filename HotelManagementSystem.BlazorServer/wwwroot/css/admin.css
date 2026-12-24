@@ -735,3 +735,10 @@ input[type="file"] {
         border-left: 0;
     }
 }
+
+/* Reviews (A7): the text wraps in full */
+.review-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-width: 40ch;
+}

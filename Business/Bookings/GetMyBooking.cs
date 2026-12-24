@@ -19,7 +19,7 @@ public sealed class GetMyBooking(IDbContextFactory<CoreDbContext> contexts, IIma
     {
         actor.RequireRole(AppRoles.User, AppRoles.Developer);
         await using var db = await contexts.CreateDbContextAsync(ct);
-        var row = await db.Bookings.AsNoTracking().Where(b => b.Id == bookingId && b.UserId == actor.UserId).Project()
+        var row = await db.Bookings.AsNoTracking().Where(b => b.Id == bookingId && b.UserId == actor.UserId).Project(db.Reviews.AsNoTracking())
             .SingleOrDefaultAsync(ct)
             ?? throw new AppException(ErrorCodes.NotFound, "Booking not found.");
         return row.ToMyBooking(time.GetUtcNow().UtcDateTime, images);

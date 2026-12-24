@@ -26,7 +26,7 @@ public sealed class ListMyBookings(IDbContextFactory<CoreDbContext> contexts, II
         await using var db = await contexts.CreateDbContextAsync(ct);
         var mine = db.Bookings.AsNoTracking().Where(b => b.UserId == actor.UserId);
         var total = await mine.CountAsync(ct);
-        var rows = await mine.OrderByDescending(b => b.Id).Skip(Paging.Skip(page, PageSize)).Take(PageSize).Project()
+        var rows = await mine.OrderByDescending(b => b.Id).Skip(Paging.Skip(page, PageSize)).Take(PageSize).Project(db.Reviews.AsNoTracking())
             .ToListAsync(ct);
 
         var now = time.GetUtcNow().UtcDateTime;

@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Threading.Tasks;
 using Business.Bookings;
 using Business.Catalog;
+using Business.Reviews;
 using Business.Rooms;
 using HotelManagementSystem.Api.Controllers;
 using HotelManagementSystem.Api.Extension;
@@ -54,6 +55,7 @@ public class Program
         services.AddRooms();
         services.AddBookings();
         services.AddBookingLifecycle();
+        services.AddReviews();
         services.AddScoped<ICheckoutSessionReader, StripeCheckoutSessionReader>();
         services.AddHmsCors();
         services.AddHmsEmail();
