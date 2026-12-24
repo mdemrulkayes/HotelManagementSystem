@@ -26,9 +26,24 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
         Assert.Equal(0, rooms.GetArrayLength());
     }
 
+    [Fact]
+    public async Task S4_02_an_empty_hotel_searches_to_nothing_and_says_that_no_room_exists()
+    {
+        using var client = fresh.Api.CreateHttpsClient();
+
+        var result = await (await client.GetAsync("/api/rooms", Token)).JsonAsync();
+        var options = await (await client.GetAsync("/api/search-options", Token)).JsonAsync();
+
+        Assert.False(result.GetProperty("anyRoomsExist").GetBoolean());
+        Assert.Equal(0, result.GetProperty("rooms").GetProperty("totalCount").GetInt32());
+        Assert.Equal(0, result.GetProperty("rooms").GetProperty("items").GetArrayLength());
+        Assert.Equal(0, options.GetProperty("hotels").GetArrayLength());
+    }
+
     [Theory]
     [InlineData("GET", "/api/me")]
     [InlineData("PUT", "/api/me/phone")]
+    [InlineData("GET", "/api/rooms/1")]
     [InlineData("GET", "/api/hotelrooms/1")]
     [InlineData("POST", "/api/roomorder")]
     [InlineData("POST", "/api/roomorder/1/verify")]
@@ -50,6 +65,8 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
             provider.Token("x", "x@example.test", issuer: "https://elsewhere.example.test/realm"),
         ];
         using var client = fresh.Api.CreateHttpsClient();
+        // Other tests of this class sign people in, in any order: what counts is that a refused token adds nobody.
+        var usersBefore = await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM Users");
 
         foreach (var token in tokens)
         {
@@ -67,7 +84,7 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
             Assert.Contains(response.Headers.WwwAuthenticate, h => h.Scheme == "Bearer");
         }
 
-        Assert.Equal(0, await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM Users"));
+        Assert.Equal(usersBefore, await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM Users"));
     }
 
     [Fact]

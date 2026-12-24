@@ -14,7 +14,8 @@ internal static class ApiProcess
     public static Task<Result> SetupAsync(string connectionString, params (string Key, string Value)[] settings) =>
         RunAsync(["--setup"], [("ConnectionStrings:DBCS", connectionString), .. settings]);
 
-    public static async Task<Result> RunAsync(string[] arguments, (string Key, string Value)[] settings)
+    public static async Task<Result> RunAsync(string[] arguments, (string Key, string Value)[] settings,
+        params string[] withoutSettings)
     {
         var assembly = Path.Combine(AppContext.BaseDirectory, "HotelManagementSystem.Api.dll");
         var emptyFolder = Directory.CreateTempSubdirectory("hms-api-");
@@ -44,6 +45,9 @@ internal static class ApiProcess
             start.Environment["Upgrade__ReportPath"] = Path.Combine(emptyFolder.FullName, "upgrade-report.md");
             foreach (var (key, value) in settings)
                 start.Environment[key.Replace(":", "__")] = value;
+
+            foreach (var key in withoutSettings)
+                start.Environment.Remove(key.Replace(":", "__"));
 
             using var process = Process.Start(start)!;
             var output = new StringBuilder();

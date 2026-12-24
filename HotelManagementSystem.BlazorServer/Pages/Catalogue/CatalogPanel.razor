@@ -38,8 +38,8 @@
     }
     else
     {
-        <table class="data-table" role="table">
-            <caption id="@Prefix-caption" class="visually-hidden" tabindex="-1">@Heading</caption>
+        <table id="@Prefix-table" class="data-table" role="table" tabindex="-1">
+            <caption class="visually-hidden">@Heading</caption>
             <thead role="rowgroup">
                 <tr role="row">
                     <th scope="col" role="columnheader">Name</th>
@@ -249,7 +249,7 @@
         _status = $"{row.Name} was deleted.";
         await LoadAsync();
         // The row that had focus is gone.
-        _focusId = _rows is { Count: > 0 } ? $"{Prefix}-caption" : $"{Prefix}-heading";
+        _focusId = _rows is { Count: > 0 } ? $"{Prefix}-table" : $"{Prefix}-heading";
     }
 
     private static string Describe(CallResult result) =>
