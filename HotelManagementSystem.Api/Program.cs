@@ -53,6 +53,7 @@ public class Program
         services.AddCatalog();
         services.AddRooms();
         services.AddBookings();
+        services.AddBookingLifecycle();
         services.AddScoped<ICheckoutSessionReader, StripeCheckoutSessionReader>();
         services.AddHmsCors();
         services.AddHmsEmail();

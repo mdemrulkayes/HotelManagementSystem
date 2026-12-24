@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Business.Bookings;
 using Business.Catalog;
 using Business.Dashboard;
 using Business.Images;
@@ -55,6 +56,7 @@ public class Program
         services.AddCatalog();
         services.AddRooms();
         services.AddDashboard();
+        services.AddBookingLifecycle();
 
         services.AddScoped<Notices>();
         services.AddScoped<Focus>();
