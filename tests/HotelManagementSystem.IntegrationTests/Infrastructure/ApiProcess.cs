@@ -32,7 +32,7 @@ internal static class ApiProcess
 
             string[] prefixes =
             [
-                "ASPNETCORE_", "DOTNET_ENVIRONMENT", "ConnectionStrings", "AppSettings", "Cors", "Email", "Stripe",
+                "ASPNETCORE_", "DOTNET_ENVIRONMENT", "ConnectionStrings", "Authentication", "Cors", "Email", "Stripe",
                 "Upgrade", "WasmUrl", "Seed",
             ];
             foreach (var name in start.Environment.Keys.ToList()

@@ -37,10 +37,13 @@ if ($InstallBrowsers) {
     if ($LASTEXITCODE -ne 0) { throw "The browser could not be installed." }
 }
 
-# Process-wide for this run only; the demo user's password is never printed.
+# Process-wide for this run only; the demo users' passwords are never printed.
 $settings = @{ HMS_E2E = "true"; HMS_E2E_USER_EMAIL = "demo-user@hms.localhost" }
 $password = $env:HMS_DEMO_USER_PASSWORD ? $env:HMS_DEMO_USER_PASSWORD : $dotenv["HMS_DEMO_USER_PASSWORD"]
 if ($password) { $settings.HMS_E2E_USER_PASSWORD = $password }
+$settings.HMS_E2E_ADMIN_USER_EMAIL = "demo-admin@hms.localhost"
+$adminPassword = $env:HMS_DEMO_ADMIN_PASSWORD ? $env:HMS_DEMO_ADMIN_PASSWORD : $dotenv["HMS_DEMO_ADMIN_PASSWORD"]
+if ($adminPassword) { $settings.HMS_E2E_ADMIN_USER_PASSWORD = $adminPassword }
 $previous = @{}
 foreach ($name in $settings.Keys) {
     $previous[$name] = [Environment]::GetEnvironmentVariable($name)

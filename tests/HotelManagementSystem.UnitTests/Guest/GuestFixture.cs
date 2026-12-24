@@ -50,7 +50,7 @@ public abstract class GuestContext : BunitContext
         new(key, name, $"https://{key}.test", "hms-guest", ["openid"], registration);
 
     internal static GuestSignInConfig Setup(params AuthProviderInfo[] providers) =>
-        new(new PublicConfig(providers, PaymentsSimulated: false), providers.FirstOrDefault());
+        new(new PublicConfig(providers), providers.FirstOrDefault());
 
     internal static Me Person(LinkStatus status = LinkStatus.Ok, string? phone = null, params string[] roles) =>
         new("Ann Guest", "ann@example.test", phone, status != LinkStatus.Ok ? [] : roles is [] ? ["User"] : roles,

@@ -139,6 +139,17 @@ public sealed class AccountServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_address_that_only_the_database_calls_equal_is_another_person()
+    {
+        var id = await AddAccountAsync("ann@strasse.test");
+
+        var account = await SignInAsync("s1", "ann@straße.test", true);
+
+        Assert.NotEqual(id, account.Actor!.UserId);
+        Assert.Equal((2, 1), await CountAsync());
+    }
+
+    [Fact]
     public async Task Another_provider_links_to_the_same_verified_account()
     {
         var first = await SignInAsync("s1", "ann@example.test", true);

@@ -101,12 +101,17 @@ uses the client of the first provider in the list.
 | `AdminClientSecret` | yes, admin site only | |
 | `MetadataAddress` | no | `<Authority>/.well-known/openid-configuration` |
 | `Scopes` | no | `openid profile email` |
+| `AdminScopes` | no | the value of `Scopes` |
 | `EmailClaim`, `EmailVerifiedClaim`, `NameClaim` | no | `email`, `email_verified`, `name` |
 | `RoleMappings__<provider value>` | no | `Admin`, `Developer`, `User` map to themselves |
 | `AccountUrl`, `SupportsRegistration` | no | none, `false` |
 
 `Authority` must equal the issuer in the provider's tokens, character by character (mind a trailing slash). Outside
 the Development environment only `https` addresses are accepted.
+
+The admin site renews its session with a refresh token. Entra ID, Auth0 and Okta issue one only for the scope
+`offline_access`; without it an admin session ends with its first access token. Set it in `AdminScopes`, not in
+`Scopes`, so that the browser of a guest does not receive a long-lived token. The renewal must also return an ID token.
 
 ## Remove Keycloak or another provider
 

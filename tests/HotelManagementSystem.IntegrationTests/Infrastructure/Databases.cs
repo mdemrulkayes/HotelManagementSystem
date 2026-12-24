@@ -19,12 +19,11 @@ public sealed class FreshApi(SqlServerFixture server) : IAsyncLifetime
 
 /// <summary>
 /// The .NET 8 baseline database upgraded by the real <c>--setup</c> with the backup confirmed, with the API on it.
-/// Accounts and rooms are the fake ones of the fixture script.
+/// Accounts and rooms are the fake ones of the fixture script. They have no sign-in of their own: the tests give them one.
 /// </summary>
 public sealed class UpgradedApi(SqlServerFixture server) : IAsyncLifetime
 {
     public const string Guest = "guest@example.test";
-    public const string Password = "Demo!Pass1";
 
     public string ConnectionString { get; } = server.NewDatabase("HmsUpgraded");
 

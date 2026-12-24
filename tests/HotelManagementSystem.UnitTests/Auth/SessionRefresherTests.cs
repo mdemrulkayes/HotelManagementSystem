@@ -126,6 +126,29 @@ public sealed class SessionRefresherTests : IDisposable
     }
 
     [Fact]
+    public async Task A_renewal_without_an_identity_token_ends_the_session()
+    {
+        var key = await SignedInAsync(TimeSpan.FromSeconds(30));
+        _endpoint.Answer(HttpStatusCode.OK, new { access_token = "access-2", expires_in = 300 });
+
+        Assert.Equal(SessionStatus.Ended, (await _refresher.EnsureFreshAsync(key, Token)).Status);
+        Assert.Null(await _tickets.RetrieveAsync(key));
+    }
+
+    [Fact]
+    public async Task Signing_in_again_over_a_live_session_keeps_its_key()
+    {
+        var key = await SignedInAsync(TimeSpan.FromMinutes(4));
+        var again = new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "user")], "test")),
+            new AuthenticationProperties { ExpiresUtc = _time.GetUtcNow().AddHours(10) }, AdminSession.CookieScheme);
+
+        await _tickets.RenewAsync(key, again);
+
+        var stored = (await _tickets.RetrieveAsync(key))!;
+        Assert.Equal(key, Assert.Single(stored.Principal.FindAll(AdminSession.SessionClaim)).Value);
+    }
+
+    [Fact]
     public async Task A_token_of_another_person_ends_the_session()
     {
         var key = await SignedInAsync(TimeSpan.Zero);

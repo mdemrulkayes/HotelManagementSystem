@@ -10,11 +10,15 @@ internal static class E2ESettings
 
     public static string? AdminUrl => Address("HMS_E2E_ADMIN_URL", "http://localhost:5102");
 
-    /// <summary>A confirmed guest account, for the journeys that need to be signed in.</summary>
-    public static (string Email, string Password)? Guest =>
-        Value("HMS_E2E_USER_EMAIL") is { } email && Value("HMS_E2E_USER_PASSWORD") is { } password
-            ? (email, password)
-            : null;
+    /// <summary>A person with only the User role at the provider (<c>demo-user</c> in the realm of the stack).</summary>
+    public static (string Email, string Password)? Guest => Account("HMS_E2E_USER_EMAIL", "HMS_E2E_USER_PASSWORD");
+
+    /// <summary>A person with the Admin role at the provider (<c>demo-admin</c> in the realm of the stack).</summary>
+    public static (string Email, string Password)? Admin =>
+        Account("HMS_E2E_ADMIN_USER_EMAIL", "HMS_E2E_ADMIN_USER_PASSWORD");
+
+    private static (string Email, string Password)? Account(string email, string password) =>
+        Value(email) is { } e && Value(password) is { } p ? (e, p) : null;
 
     private static string? Address(string variable, string composeAddress) =>
         Value(variable)

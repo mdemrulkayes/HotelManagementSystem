@@ -25,7 +25,6 @@ public sealed class AccountApiTests
             provider.EnumerateObject().Select(p => p.Name));
         Assert.Equal("hms-guest", provider.GetProperty("clientId").GetString());
         Assert.Equal(3, provider.GetProperty("scopes").GetArrayLength());
-        Assert.False(json.RootElement.GetProperty("paymentsSimulated").GetBoolean());
     }
 
     [Theory]

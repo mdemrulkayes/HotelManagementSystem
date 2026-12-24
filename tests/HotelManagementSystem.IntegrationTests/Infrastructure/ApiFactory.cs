@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using HotelManagementSystem.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Hosting;
@@ -12,10 +11,11 @@ using Microsoft.Extensions.Logging;
 namespace HotelManagementSystem.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// The real API on a real database. Only the outgoing mail is replaced (by <see cref="Mail"/>); no Stripe key is
-/// set, so Stripe is never called.
+/// The real API on a real database, configured with the given sign-in providers (by default the local one). Only the
+/// outgoing mail is replaced (by <see cref="Mail"/>); no Stripe key is set, so Stripe is never called.
 /// </summary>
-internal sealed class ApiFactory(string connectionString) : WebApplicationFactory<Api.Program>
+internal sealed class ApiFactory(string connectionString, IReadOnlyList<IApiProvider>? providers = null,
+    string environment = "Production") : WebApplicationFactory<Api.Program>
 {
     public const string Origin = "http://guest.example.test:5103";
     public const string SecondOrigin = "https://second.example.test";
@@ -24,38 +24,39 @@ internal sealed class ApiFactory(string connectionString) : WebApplicationFactor
 
     public CapturedLog Log { get; } = new();
 
+    private IReadOnlyList<IApiProvider> Providers { get; } = providers ?? [LocalProvider.Primary];
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Production");
+        builder.UseEnvironment(environment);
         foreach (var (key, value) in new Dictionary<string, string>
                  {
                      ["ConnectionStrings:DBCS"] = connectionString,
-                     ["AppSettings:SecretKey"] = new string('k', 64),
-                     ["AppSettings:ValidIssuer"] = "test-issuer",
-                     ["AppSettings:ValidAudience"] = "test-audience",
                      ["WasmUrl"] = Origin,
                      ["Cors:GuestOrigins"] = $"{Origin};{SecondOrigin}",
                      ["Email:Host"] = "",
                      ["Stripe:ApiKey"] = "",
-                 })
+                 }.Concat(Providers.SelectMany(p => p.Settings())))
             builder.UseSetting(key, value);
 
         builder.ConfigureLogging(logging => logging.AddProvider(Log));
-        builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Mail));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IEmailSender>(Mail);
+            foreach (var provider in Providers)
+                LocalProvider.Register(services, provider);
+        });
     }
 
     public HttpClient CreateHttpsClient() =>
         CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
 
-    /// <summary>Signs in through the API and returns a client that sends the token.</summary>
-    public async Task<HttpClient> SignedInClientAsync(string email, string password)
+    /// <summary>A client that sends the given access token, or none.</summary>
+    public HttpClient ClientFor(string? token)
     {
         var client = CreateHttpsClient();
-        var response = await client.PostAsJsonAsync("/api/account/signin", new { userName = email, password },
-            TestContext.Current.CancellationToken);
-        var user = await response.JsonAsync();
-        client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", user.GetProperty("token").GetString());
+        if (token is not null)
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }
 }

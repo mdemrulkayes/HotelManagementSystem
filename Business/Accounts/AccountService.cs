@@ -145,10 +145,13 @@ public sealed partial class AccountService(
         {
             var normalized = Normalize(identity.Email);
             // Never an account that an unverified sign-in created: it has a login and an unconfirmed address.
-            candidates = await db.Users
+            var matches = await db.Users
                 .Where(u => u.NormalizedEmail == normalized
                     && (u.EmailConfirmed || !db.UserLogins.Any(l => l.UserId == u.Id)))
-                .OrderBy(u => u.Id).Take(2).ToListAsync(ct);
+                .OrderBy(u => u.Id).ToListAsync(ct);
+            // The database also treats different characters as equal, such as "ß" and "SS".
+            candidates = matches
+                .Where(u => string.Equals(u.NormalizedEmail, normalized, StringComparison.Ordinal)).ToList();
         }
 
         if (candidates.Count == 0)

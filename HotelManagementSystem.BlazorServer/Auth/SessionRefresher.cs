@@ -115,32 +115,34 @@ public sealed class SessionRefresher(
             if (string.IsNullOrEmpty(tokens.AccessToken) || tokens.ExpiresIn <= 0)
                 throw new JsonException("Incomplete token response.");
 
-            var principal = ticket.Principal;
-            if (!string.IsNullOrEmpty(tokens.IdToken))
+            // Without a new identity token the roles could not be checked again (AC-ID-04).
+            if (string.IsNullOrEmpty(tokens.IdToken))
             {
-                var parameters = options.TokenValidationParameters.Clone();
-                parameters.ValidAudience = options.ClientId;
-                parameters.IssuerSigningKeys = configuration.SigningKeys;
-                var result = await new JsonWebTokenHandler { MapInboundClaims = false }
-                    .ValidateTokenAsync(tokens.IdToken, parameters);
-                if (!result.IsValid
-                    || result.ClaimsIdentity.FindFirst("sub")?.Value != ticket.Principal.FindFirst("sub")?.Value)
-                {
-                    logger.LogWarning("The renewed identity token of {Provider} was refused", providerKey);
-                    return await EndAsync(sessionKey);
-                }
-
-                await using var scope = scopes.CreateAsyncScope();
-                principal = await scope.ServiceProvider.WithAccountAsync(providerKey,
-                    new ClaimsPrincipal(result.ClaimsIdentity), cancellationToken);
-                ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim(AdminSession.SessionClaim, sessionKey));
+                logger.LogWarning("{Provider} renewed a session without an identity token", providerKey);
+                return await EndAsync(sessionKey);
             }
+
+            var parameters = options.TokenValidationParameters.Clone();
+            parameters.ValidAudience = options.ClientId;
+            parameters.IssuerSigningKeys = configuration.SigningKeys;
+            var result = await new JsonWebTokenHandler { MapInboundClaims = false }
+                .ValidateTokenAsync(tokens.IdToken, parameters);
+            if (!result.IsValid
+                || result.ClaimsIdentity.FindFirst("sub")?.Value != ticket.Principal.FindFirst("sub")?.Value)
+            {
+                logger.LogWarning("The renewed identity token of {Provider} was refused", providerKey);
+                return await EndAsync(sessionKey);
+            }
+
+            await using var scope = scopes.CreateAsyncScope();
+            var principal = await scope.ServiceProvider.WithAccountAsync(providerKey,
+                new ClaimsPrincipal(result.ClaimsIdentity), cancellationToken);
+            ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim(AdminSession.SessionClaim, sessionKey));
 
             ticket.Properties.UpdateTokenValue(OpenIdConnectParameterNames.AccessToken, tokens.AccessToken);
             if (!string.IsNullOrEmpty(tokens.RefreshToken))
                 ticket.Properties.UpdateTokenValue(OpenIdConnectParameterNames.RefreshToken, tokens.RefreshToken);
-            if (!string.IsNullOrEmpty(tokens.IdToken))
-                ticket.Properties.UpdateTokenValue(OpenIdConnectParameterNames.IdToken, tokens.IdToken);
+            ticket.Properties.UpdateTokenValue(OpenIdConnectParameterNames.IdToken, tokens.IdToken);
             ticket.Properties.UpdateTokenValue(ExpiresAt,
                 time.GetUtcNow().AddSeconds(tokens.ExpiresIn).ToString("o", CultureInfo.InvariantCulture));
 

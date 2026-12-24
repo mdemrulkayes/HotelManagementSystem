@@ -164,9 +164,12 @@ foreach ($identityProvider in $realmDefinition.identityProviders) {
     }
 }
 
-# Demo users: created once. Their password is never changed afterwards.
+# Demo users: created once, unless HMS_SEED_DEMO is set to something else than true. Password and roles are never
+# changed afterwards: a demo user can be deleted, and anyone may then register that name.
+$seedDemo = Get-Setting "HMS_SEED_DEMO"
+$demoUsers = (-not $seedDemo -or $seedDemo -eq "true") ? $realmDefinition.users : @()
 $passwordSettings = @{ "demo-admin" = "HMS_DEMO_ADMIN_PASSWORD"; "demo-user" = "HMS_DEMO_USER_PASSWORD" }
-foreach ($user in $realmDefinition.users) {
+foreach ($user in $demoUsers) {
     $roleNames = $user.realmRoles
     $user.Remove("realmRoles")
     $query = "/$realm/users?exact=true&username=$($user.username)"
@@ -178,10 +181,9 @@ foreach ($user in $realmDefinition.users) {
         Invoke-Keycloak Post "/$realm/users" $user | Out-Null
         Write-Host "Created user $($user.username)."
         $current = @(Invoke-Keycloak Get $query)
+        $roles = @($roleNames | ForEach-Object { Invoke-Keycloak Get "/$realm/roles/$_" })
+        Invoke-Keycloak Post "/$realm/users/$($current[0].id)/role-mappings/realm" $roles | Out-Null
     }
-
-    $roles = @($roleNames | ForEach-Object { Invoke-Keycloak Get "/$realm/roles/$_" })
-    Invoke-Keycloak Post "/$realm/users/$($current[0].id)/role-mappings/realm" $roles | Out-Null
 }
 
 Write-Host "Keycloak realm '$realm' is up to date."

@@ -1,0 +1,110 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using HotelManagementSystem.EndToEndTests.Infrastructure;
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+namespace HotelManagementSystem.EndToEndTests;
+
+/// <summary>
+/// AC-ID-01, AC-M5-06, AC-M2-03, AC-S3-01: the admin site signs in at the provider, admits staff only, and offers no
+/// registration.
+/// </summary>
+public sealed partial class AdminJourneys(BrowserFixture browser) : BrowserTest(browser)
+{
+    private static (string Email, string Password) RequireAdmin()
+    {
+        var account = E2ESettings.Admin;
+        Assert.SkipWhen(account is null,
+            "No admin account: set HMS_E2E_ADMIN_USER_EMAIL and HMS_E2E_ADMIN_USER_PASSWORD to the demo admin of the realm.");
+        return account!.Value;
+    }
+
+    private static ILocator SignInButton(IPage page) =>
+        page.GetByRole(AriaRole.Button, new() { NameRegex = SignInText() });
+
+    /// <summary>From the admin sign-in page to the provider and back, as a person with these credentials.</summary>
+    private static async Task SignInAsync(IPage page, (string Email, string Password) account)
+    {
+        await InteractiveAsync(page, () => page.GotoAsync("/login"));
+        await SignInButton(page).ClickAsync();
+        await KeycloakPage.SubmitAsync(page, account.Email, account.Password);
+    }
+
+    /// <summary>The pages are prerendered: clicking before the circuit is alive would be lost.</summary>
+    private static async Task InteractiveAsync(IPage page, Func<Task> navigate)
+    {
+        var interactive = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        page.WebSocket += (_, socket) => socket.FrameReceived += (_, frame) =>
+        {
+            if (frame.Binary is { } bytes && Encoding.UTF8.GetString(bytes).Contains("JS.RenderBatch"))
+                interactive.TrySetResult();
+        };
+        await navigate();
+        await interactive.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ID_01_a_signed_out_visitor_is_sent_to_the_sign_in_page_which_offers_no_registration()
+    {
+        var page = await AdminPageAsync();
+
+        await page.GotoAsync("/hotel-rooms");
+
+        await Expect(page).ToHaveURLAsync(SignInAddress());
+        await Expect(SignInButton(page)).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Link, new() { NameRegex = RegisterText() })).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Button, new() { NameRegex = RegisterText() })).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task ID_01_the_demo_admin_signs_in_reaches_the_room_list_and_signs_out()
+    {
+        var account = RequireAdmin();
+        var page = await AdminPageAsync();
+
+        await SignInAsync(page, account);
+
+        await Expect(page).ToHaveURLAsync(RoomsAddress());
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Rooms", Exact = true })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Main" }).GetByText("Demo Admin")).ToBeVisibleAsync();
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign out" }).First.ClickAsync();
+
+        // M5-06: afterwards a protected page needs sign-in again, and the provider asks again.
+        await page.GotoAsync("/hotel-rooms");
+        await Expect(page).ToHaveURLAsync(SignInAddress());
+        await SignInButton(page).ClickAsync();
+        await KeycloakPage.ExpectSignInPageAsync(page);
+    }
+
+    [Fact]
+    public async Task M2_03_the_demo_user_signs_in_but_the_admin_site_says_access_denied()
+    {
+        var account = RequireGuestAccount();
+        var page = await AdminPageAsync();
+
+        await SignInAsync(page, account);
+
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Access denied", Exact = true })).ToBeVisibleAsync();
+        await Expect(page.GetByText("This account can't use the admin site.")).ToBeVisibleAsync();
+        // No staff page opens for this person, whatever address is typed.
+        await page.GotoAsync("/hotel-rooms");
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Access denied", Exact = true })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Rooms", Exact = true })).ToHaveCountAsync(0);
+    }
+
+    private static (string Email, string Password) RequireGuestAccount() => GuestSite.RequireGuest();
+
+    [GeneratedRegex("sign ?in|log ?in", RegexOptions.IgnoreCase)]
+    private static partial Regex SignInText();
+
+    [GeneratedRegex("regist|sign ?up|create an account", RegexOptions.IgnoreCase)]
+    private static partial Regex RegisterText();
+
+    [GeneratedRegex("/login(\\?.*)?$")]
+    private static partial Regex SignInAddress();
+
+    [GeneratedRegex("/hotel-rooms$")]
+    private static partial Regex RoomsAddress();
+}

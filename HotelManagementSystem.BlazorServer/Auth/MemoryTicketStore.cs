@@ -21,15 +21,21 @@ public sealed class MemoryTicketStore(TimeProvider time) : ITicketStore
     public Task<string> StoreAsync(AuthenticationTicket ticket)
     {
         var key = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
-        (ticket.Principal.Identity as ClaimsIdentity)?.AddClaim(new Claim(AdminSession.SessionClaim, key));
+        AddKey(ticket, key);
         RemoveExpired();
         _tickets[key] = Entry(ticket);
         return Task.FromResult(key);
     }
 
-    /// <summary>A removed session stays removed: renewing it does nothing.</summary>
+    /// <summary>
+    /// A removed session stays removed: renewing it does nothing. The cookie handler also calls this for a new sign-in
+    /// while a session is live, with a ticket that does not know its key yet.
+    /// </summary>
     public Task RenewAsync(string key, AuthenticationTicket ticket)
     {
+        if (!ticket.Principal.HasClaim(c => c.Type == AdminSession.SessionClaim))
+            AddKey(ticket, key);
+
         if (_tickets.TryGetValue(key, out var current))
             _tickets.TryUpdate(key, Entry(ticket), current);
 
@@ -55,6 +61,9 @@ public sealed class MemoryTicketStore(TimeProvider time) : ITicketStore
         _tickets.TryRemove(key, out _);
         return Task.CompletedTask;
     }
+
+    private static void AddKey(AuthenticationTicket ticket, string key) =>
+        (ticket.Principal.Identity as ClaimsIdentity)?.AddClaim(new Claim(AdminSession.SessionClaim, key));
 
     private static (byte[], DateTimeOffset?) Entry(AuthenticationTicket ticket) =>
         (TicketSerializer.Default.Serialize(ticket), ticket.Properties.ExpiresUtc);

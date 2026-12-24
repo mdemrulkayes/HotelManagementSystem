@@ -23,8 +23,6 @@ public sealed class SignInService(GuestSignInConfig setup, NavigationManager nav
     /// <summary>Null when the API could not be reached at start: browsing only.</summary>
     public AuthProviderInfo? Current => setup.Current;
 
-    public bool PaymentsSimulated => setup.Config?.PaymentsSimulated ?? false;
-
     public static string Href(string providerKey, string? returnUrl = null, bool register = false) =>
         $"sign-in/{Uri.EscapeDataString(providerKey)}?returnUrl={Uri.EscapeDataString(ReturnUrl.Local(returnUrl))}"
         + (register ? "&register=true" : "");

@@ -25,7 +25,13 @@ internal sealed class ProviderSettings
     public string AdminClientId { get; set; } = "";
     public string? AdminClientSecret { get; set; }
     public string Scopes { get; set; } = "openid profile email";
+
+    /// <summary>Scopes of the admin site when they differ, for example with <c>offline_access</c>.</summary>
+    public string? AdminScopes { get; set; }
+
     public string RoleClaim { get; set; } = "";
+
+    public string EffectiveAdminScopes => string.IsNullOrWhiteSpace(AdminScopes) ? Scopes : AdminScopes;
 
     public string EffectiveMetadataAddress => string.IsNullOrWhiteSpace(MetadataAddress)
         ? Authority.TrimEnd('/') + "/.well-known/openid-configuration"

@@ -45,6 +45,30 @@ internal static partial class Database
         await ScalarAsync<int>(Master(connectionString), "SELECT COUNT(*) FROM sys.databases WHERE name = @n",
             ("@n", Name(connectionString))) == 1;
 
+    /// <summary>An account as the old application left it: no login row, so no provider has claimed it yet.</summary>
+    public static async Task<string> AddLegacyAccountAsync(string connectionString, string email, bool confirmed,
+        string name = "Legacy Person", bool deleted = false)
+    {
+        var id = Guid.NewGuid().ToString();
+        await ExecuteAsync(connectionString, """
+            INSERT INTO Users (Id, UserName, NormalizedUserName, Email, NormalizedEmail, EmailConfirmed, SecurityStamp,
+                ConcurrencyStamp, PhoneNumberConfirmed, TwoFactorEnabled, LockoutEnabled, AccessFailedCount, Name,
+                IsDeleted, UserType)
+            VALUES (@id, @email, UPPER(@email), @email, UPPER(@email), @confirmed, 'stamp', 'concurrency', 0, 0, 1, 0,
+                @name, @deleted, 1)
+            """, ("@id", id), ("@email", email), ("@confirmed", confirmed), ("@name", name), ("@deleted", deleted));
+        return id;
+    }
+
+    /// <summary>The account id each login of a provider points to, by subject.</summary>
+    public static async Task<Dictionary<string, string>> LoginsAsync(string connectionString, string providerKey)
+    {
+        var rows = await RowsAsync(connectionString, ["AspNetUserLogins"]);
+        return rows["AspNetUserLogins"]
+            .Select(line => line.Split('|').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => p[1]))
+            .Where(row => row["LoginProvider"] == providerKey)
+            .ToDictionary(row => row["ProviderKey"], row => row["UserId"]);
+    }
     public static Task SetOnlineAsync(string connectionString, bool online) =>
         ExecuteAsync(Master(connectionString),
             $"ALTER DATABASE [{Name(connectionString)}] SET {(online ? "ONLINE" : "OFFLINE WITH ROLLBACK IMMEDIATE")}");
@@ -85,15 +109,17 @@ internal static partial class Database
 
     /// <summary>Every value of every row of the given tables, as sorted text.</summary>
     public static async Task<Dictionary<string, List<string>>> RowsAsync(string connectionString,
-        IEnumerable<string> tables)
+        IEnumerable<string> tables, params string[] ignoredColumns)
     {
         var rows = new Dictionary<string, List<string>>();
         foreach (var table in tables)
-            rows[table] = await LinesAsync(connectionString, $"SELECT * FROM [{table}]");
+            rows[table] = await LinesAsync(connectionString, $"SELECT * FROM [{table}]",
+                column => !ignoredColumns.Contains($"{table}.{column}"));
         return rows;
     }
 
-    private static async Task<List<string>> LinesAsync(string connectionString, string sql)
+    private static async Task<List<string>> LinesAsync(string connectionString, string sql,
+        Func<string, bool>? keepColumn = null)
     {
         await using var connection = await OpenAsync(connectionString);
         await using var command = new SqlCommand(sql, connection);
@@ -103,7 +129,8 @@ internal static partial class Database
         while (await reader.ReadAsync(Token))
         {
             reader.GetValues(values);
-            lines.Add(string.Join('|', values.Select((v, i) => $"{reader.GetName(i)}={Text(v)}")));
+            lines.Add(string.Join('|', values.Select((v, i) => (Name: reader.GetName(i), Value: v))
+                .Where(c => keepColumn?.Invoke(c.Name) ?? true).Select(c => $"{c.Name}={Text(c.Value)}")));
         }
 
         lines.Sort(StringComparer.Ordinal);

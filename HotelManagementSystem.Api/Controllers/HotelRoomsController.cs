@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Business.Core;
+using Common.Contracts.Accounts;
 using Common.Contracts.Rooms;
 using Common.Contracts.Shared;
 using Microsoft.AspNetCore.Authorization;
@@ -10,7 +11,7 @@ namespace HotelManagementSystem.Api.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize]
+    [Authorize(Policy = AuthPolicies.Guest)]
     public class HotelRoomsController : ControllerBase
     {
         private readonly IHotelRepository _hotelRepository;

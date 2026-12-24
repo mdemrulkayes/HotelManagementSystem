@@ -1,10 +1,8 @@
 # Progress
 
-Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check `git status`, build and test.
+Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check `git status`, build and test.
 
-**Now: paused by the user on 2026-12-23** (usage limit). No agents are running. Branch `feature/hotel-modernization`, pushed to GitHub at the user's request; no pull request yet. Tasks 2.0 to 2.6 are committed. Next is task 2.7.
-
-**To resume:** check `git status`, build the solution, run the unit tests, then follow "Next" below.
+**Now: slice 2 is built, reviewed and tested; a focused hands-on test is left. Slice 3 is starting.** Work moved to another computer on 2026-12-24: Infrastructure is at `C:\Users\cefalo\source\repos\Infrastructure` there, and the database and realm are a fresh installation. The user filled its `.env`, including Stripe test and Google keys.
 
 ## Slice 1 tasks
 
@@ -30,26 +28,29 @@ Updated: 2026-12-23. Kept by the lead. Read this first when resuming; then check
 | 2.4 Guest pages | Done. Lead: 294 of 294 unit tests with SQL Server, build with 0 warnings. Not yet tried with a real Keycloak sign-in in the browser | |
 | 2.5 Admin pages | Done. Lead: 294 of 294 unit tests with SQL Server, build with 0 warnings. Not yet tried with a real Keycloak sign-in in the browser | |
 | 2.6 Realm, Google, provider guide | Done. Lead: diff read, Google button live, compose valid, no leaks in tracked files. Engineer: realm script run twice, tokens and brokered sign-in checked. Open: `start.ps1` end to end, browser tests, real Google sign-in | |
-| 2.7 Tests, security review, hands-on test | Last | |
+| 2.7 Tests, security review, hands-on test | Tests and review done. Lead: 297 of 297 unit, 154 of 154 integration, 17 of 17 browser tests on the running stack; `start.ps1` run three times. Review: 3 medium and 3 low, all fixed. Open: hands-on test with a paid Stripe checkout; real Google sign-in by the user | |
 
 ## Open findings
 
 1. Medium, slice 3: saving a room, its photo rows and new photos are separate commits, so a failure halfway loses photo rows or blocks a retry. Task 3.2 must save them in one transaction.
 2. Slice 3: photos of an upgraded installation do not show until the catalogue migration, because the old database stores full addresses. Stated in the README.
-3. (Done) `scripts/Test-EndToEnd.ps1` exists; it still has to run against the stack (2.7).
-4. Task 2.7: `SetupTests.M6_04` (integration) must expect the dropped `PasswordHash` and `RefreshToken` columns and one `identity` row in `UpgradeRuns`.
+3. (Done) `scripts/Test-EndToEnd.ps1` runs against the stack.
+4. (Done) `SetupTests.M6_04` (integration) must expect the dropped `PasswordHash` and `RefreshToken` columns and one `identity` row in `UpgradeRuns`.
 5. (Done) The unused `ApplicationUser.RefreshToken` property is deleted.
-6. The `hms` database needs `start.ps1 -BackupConfirmed` again once slice 2 is deployed to it.
+6. On the first computer only: the `hms` database needs `start.ps1 -BackupConfirmed` again once slice 2 is deployed to it.
 7. (Done) Guest checkout calls `POST api/roomorder/{id}/verify`; still to be tried in a browser (2.7).
 8. (Done) The old account DTOs are deleted.
-9. Task 2.7: `FreshApiTests`, `ApiFactory`, `UpgradedApiTests` and the browser journeys still use password sign-in and the removed endpoints.
+9. (Done) `FreshApiTests`, `ApiFactory`, `UpgradedApiTests` and the browser journeys still use password sign-in and the removed endpoints.
 10. (Done, engineer) Literal `</br />`, damaged stored session, checkout after sign-out in another tab; recheck by hand in 2.7.
 11. Low, slice 3: no length limit on room names.
 12. (Done) Every admin page is protected on the first request; `AccessTests` covers all routable pages. In 2.7, also check on port 5103 that guest `/profile` redirects to sign-in without a 10-second wait.
+13. (Checked) An attacker who registers a victim's address first keeps no access after the victim signs in through Google: Keycloak demands proof by mail and a new password (`KeycloakTests`).
+14. Low, slices 3 and 4: `GET api/hotelrooms/{id}` not found still answers in the old shape; `RoomOrderDTO` requires a name and email the server ignores. Both are replaced there.
+15. A changed `HMS_DEMO_*_PASSWORD` does not reach an existing realm: the script never changes passwords. Set it in the Keycloak console.
 
 ## Next
 
-1. Task 2.7: update integration and browser tests (findings 4 and 9), security review, back up the `hms` database, `start.ps1 -BackupConfirmed`, `scripts/Test-EndToEnd.ps1`, one focused hands-on test, real Google sign-in by the user.
+1. Finish 2.7: hands-on test, then the real Google sign-in by the user.
 2. Slices 3 to 6 as in `architecture.md` section 12.
 3. Delivery: full build and tests, each acceptance criterion as met, not met or not verified, then offer a pull request.
 
@@ -63,6 +64,7 @@ Open questions to the user:
 - Gate 1 (requirements) and Gate 2 (design) approved.
 - Vertical slices in `Business` with a shared core for slices 2 to 6, with ArchUnitNET in tests: approved.
 - Google sign-in brokered through Keycloak is required (AC-ID-10).
+- Payments always use Stripe, in test mode locally. No fake gateway or simulated payment in the app; test doubles only inside the test projects (2026-12-24). Architecture 6.8 is updated.
 - Local commits on the feature branch are allowed, one per verified task. The user asked for the push of 2026-12-23; ask before another push or a pull request.
 - Always Docker and the shared services of `D:\GitHubRepos\Infrastructure`. Its changes for Keycloak and Mailpit are uncommitted.
 - Keep the user's own changes: `.sln` deleted, `.slnx` added, Stripe key blanked in `HotelManagementSystem.Api/appsettings.json`.
@@ -72,10 +74,10 @@ Open questions to the user:
 - Mailjet keys, later. Mailpit is used until then.
 - One real Google sign-in by hand at the end of slice 2.
 - Old Stripe test key and hosted SQL Server password are in public git history: revoke or change them.
-- Stripe sandbox and Google keys are in `.env`, which is git-ignored. Never print or overwrite it.
+- Stripe sandbox and Google keys are in `.env` on both computers; it is git-ignored. Never print or overwrite it.
 
 ## Build, test, run
 
 - `dotnet build HotelManagementSystem.slnx`
-- `dotnet test --solution HotelManagementSystem.slnx` (needs Docker; browser tests skip unless `HMS_E2E=true` and the app runs)
+- `dotnet test --solution HotelManagementSystem.slnx` (needs Docker; SQL Server unit tests skip unless `HMS_TEST_SQL` holds a server connection string; browser tests skip unless `HMS_E2E=true` and the app runs)
 - `./start.ps1`

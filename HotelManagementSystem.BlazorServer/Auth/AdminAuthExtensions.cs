@@ -93,7 +93,7 @@ public static class AdminAuthExtensions
         options.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
 
         options.Scope.Clear();
-        foreach (var scope in provider.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var scope in provider.EffectiveAdminScopes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             options.Scope.Add(scope);
 
         options.CallbackPath = "/signin-oidc/" + key;

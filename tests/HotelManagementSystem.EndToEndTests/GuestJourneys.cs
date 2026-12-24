@@ -62,8 +62,10 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
 
         await view.First.ClickAsync();
 
-        await Expect(page).ToHaveURLAsync(SignInAddressWithReturn());
-        await Expect(Heading(page, "Sign in")).ToBeVisibleAsync();
+        // To the provider chooser of this site, which remembers the room to return to; or straight to the provider.
+        var chooser = page.GetByRole(AriaRole.Link, new() { Name = "Continue with Keycloak" });
+        var providerPage = page.GetByRole(AriaRole.Button, new() { Name = "Sign In", Exact = true });
+        await Expect(chooser.Or(providerPage)).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -75,30 +77,47 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
 
         await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync(room);
         await Expect(Heading(page, "Your stay")).ToBeVisibleAsync();
-        await Expect(page.GetByLabel("Email")).ToHaveValueAsync(E2ESettings.Guest!.Value.Email);
+        await Expect(page.GetByText(E2ESettings.Guest!.Value.Email)).ToBeVisibleAsync();
         // Not clicked: that would create a payment session.
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Continue to payment" })).ToBeVisibleAsync();
     }
 
     [Fact]
-    public async Task M7_01_a_wrong_sign_in_shows_the_reason_and_stays()
+    public async Task M2_03_checkout_stores_the_order_and_coming_back_asks_the_api_to_verify_the_payment()
     {
         var page = await GuestPageAsync();
-        await page.GotoAsync("/login");
+        await SignInAsync(page);
+        await OpenFirstRoomAsync(page);
+        var created = page.WaitForRequestAsync(r => r.Method == "POST" && r.Url.EndsWith("/api/roomorder", StringComparison.OrdinalIgnoreCase),
+            new() { Timeout = 30_000 });
+        var payment = page.WaitForResponseAsync(r => r.Url.EndsWith("/api/stripepayment", StringComparison.OrdinalIgnoreCase), new() { Timeout = 30_000 });
 
-        await page.GetByLabel("Email").FillAsync($"nobody-{Guid.NewGuid():N}@example.test");
-        await page.GetByLabel("Password").FillAsync("Wrong!Pass1");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Continue to payment" }).ClickAsync();
 
-        await Expect(page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Username and password does not match" }))
+        var started = await payment;
+        Assert.SkipWhen(started.Status == 503, "The API has no Stripe key, so checkout cannot start.");
+        Assert.Equal(200, started.Status);
+        await created;
+        // Stripe's hosted page opens. Nothing is paid here.
+        await page.WaitForURLAsync(new Regex(@"^https://checkout\.stripe\.com/"), new() { Timeout = 60_000 });
+
+        // The return address of the checkout. The page reads the stored order and asks the API about it.
+        var verify = page.WaitForRequestAsync(r => r.Method == "POST" && VerifyAddress().IsMatch(r.Url),
+            new() { Timeout = 30_000 });
+        await page.GotoAsync("/success-payment");
+
+        await verify;
+        // The payment was never made, so the booking is not confirmed.
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "We couldn't check your booking" }))
             .ToBeVisibleAsync();
-        await Expect(page).ToHaveURLAsync(SignInAddress());
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Your room is booked" })).ToHaveCountAsync(0);
     }
 
+    [GeneratedRegex(@"/api/roomorder/\d+/verify$", RegexOptions.IgnoreCase)]
+    private static partial Regex VerifyAddress();
     [Theory]
     [InlineData("/", "Find a room for your stay")]
     [InlineData("/hotel/rooms", "Rooms")]
-    [InlineData("/login", "Sign in")]
     public async Task Accessibility_the_public_page_has_no_axe_violation(string path, string heading)
     {
         var page = await GuestPageAsync();
@@ -137,17 +156,10 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
 
     private static async Task SignInAsync(IPage page)
     {
-        var account = E2ESettings.Guest;
-        Assert.SkipWhen(account is null,
-            "No guest account: set HMS_E2E_USER_EMAIL and HMS_E2E_USER_PASSWORD to a confirmed account.");
-
-        await page.GotoAsync("/login");
-        await page.GetByLabel("Email").FillAsync(account!.Value.Email);
-        await page.GetByLabel("Password").FillAsync(account.Value.Password);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }).ClickAsync();
-        await Expect(page).Not.ToHaveURLAsync(SignInAddress());
+        var account = GuestSite.RequireGuest();
+        await page.GotoAsync("/");
+        await GuestSite.SignInAsync(page, account);
     }
-
     /// <returns>The name of the room that was opened.</returns>
     private static async Task<string> OpenFirstRoomAsync(IPage page)
     {
@@ -176,9 +188,4 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
     [GeneratedRegex("/hotel/rooms$")]
     private static partial Regex RoomsAddress();
 
-    [GeneratedRegex("/login$")]
-    private static partial Regex SignInAddress();
-
-    [GeneratedRegex("/login\\?returnUrl=.*room-details")]
-    private static partial Regex SignInAddressWithReturn();
-}
+    }

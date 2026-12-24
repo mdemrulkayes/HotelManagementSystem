@@ -361,6 +361,7 @@ Authentication__Providers__keycloak__SupportsRegistration=true
 | DisplayName, Authority, Audience, GuestClientId, AdminClientId, RoleClaim | yes | |
 | MetadataAddress | no | `{Authority}/.well-known/openid-configuration` |
 | Scopes | no | `openid profile email` |
+| AdminScopes | no | the value of Scopes; direct providers need `offline_access` here |
 | EmailClaim, EmailVerifiedClaim, NameClaim | no | `email`, `email_verified`, `name` |
 | RoleMappings__{providerValue} | no | identity mapping for `Admin`, `Developer`, `User` |
 | AccountUrl, SupportsRegistration | no | none, `false` |
@@ -501,14 +502,13 @@ Every endpoint can return 500. Endpoints with policy `SignedIn` or `Guest` can r
 | E17 | GET `/images/{fileName}` | public | | 200 image, immutable cache, `nosniff` | 404 | 3 |
 | E18 | GET `/health/live`, `/health/ready` | public | | 200 text | 503 | 1 |
 | E19 | GET `/openapi/v1.json`, `/swagger` | Development, or `OpenApi__Enabled=true` | | 200 | 404 otherwise | 1, sign-in 2 |
-| E20 | GET, POST `/dev/checkout/{sessionId}` | only with the fake gateway | | HTML, then 303 | 404 otherwise | 4 |
 
 All pages start at 1. A page past the end returns empty `items`. A page below 1 returns 400.
 
 ### 5.3 Accounts, catalogue, rooms
 
 ```csharp
-public sealed record PublicConfig(IReadOnlyList<AuthProviderInfo> Providers, bool PaymentsSimulated);
+public sealed record PublicConfig(IReadOnlyList<AuthProviderInfo> Providers);
 public sealed record AuthProviderInfo(string Key, string DisplayName, string Authority, string ClientId,
     IReadOnlyList<string> Scopes, bool SupportsRegistration);
 
@@ -807,16 +807,16 @@ Admin retry is allowed only from Failed. It clears `RefundId`, increments `Refun
 - No host: the row becomes Off and is not sent later. Messages for later bookings go out once a host is set. No email address: Failed with that reason.
 - Text and simple HTML, all values encoded.
 
-### 6.8 Fake payments
+### 6.8 Stripe only
 
-`IPaymentGateway` has `StripePaymentGateway` and `FakePaymentGateway`, selected by `Payments__Provider` = `Stripe` or `Fake`.
+The application always uses Stripe. There is no simulated payment, no provider switch and no `/dev/checkout` page (user decision, 2026-12-24).
 
-- The fake keeps sessions in memory and serves E20 with "Pay", "Pay without notice" and "Cancel". It can be told to fail, delay or report refunds, for tests.
-- Protection: startup **fails** if `Fake` is set and the environment is not Development; the E20 routes exist only when the fake is registered; the guest site shows "Payments are simulated" from `GET /api/config`; images default to the Production environment.
-- `.env.example` sets `Fake`, so a first run works without keys. Setting a Stripe test key and `Stripe` switches it.
+- `StripePaymentGateway` is the only implementation of `IPaymentGateway` in the application. The interface stays, because `Business` must not reference Stripe (2.2).
+- Local work and hands-on tests use a Stripe **test** key (`sk_test_...`) from `.env`, with Stripe's test cards.
+- Without a key the app starts and checkout returns 503 (M4-10, M6-03).
 - Webhook signatures are tested against the real Stripe.net verifier with a local secret.
-- `Stripe` without a key: the app starts, checkout returns 503 (M4-10, M6-03).
 - Real webhooks locally: the optional compose profile `stripe` runs the Stripe CLI and forwards to `http://hms-api:8080/api/payments/stripe-webhook`.
+- Unit and integration tests replace the gateway with a double that exists only in the test projects, because the outcomes of 6.3 (key in use, refusal, timeout) cannot be produced on demand at Stripe. No test double is shipped or selectable by configuration.
 
 ### 6.9 Dashboard
 
@@ -900,11 +900,11 @@ It is safe to run again. DK-01 names the profiles `mssql` and `keycloak`; `mail`
 | Integration | IntegrationTests | API through `WebApplicationFactory`, admin services and pages, against SQL Server 2025 in a container. Database per test class, created by the real setup code |
 | Identity | IntegrationTests | Keycloak 26.8 in a container with `hms-realm.json`: real tokens, wrong audience, second realm as second provider, refresh refused for a disabled user. Other tests use a local signing key registered as a test provider |
 | Upgrade | IntegrationTests | A database at the last 2020 migration with awkward data (duplicate and over-long names, null and long image URLs, orders with unknown users, reversed dates, times not at midnight, negative totals, overlaps, repeated sessions), upgraded twice. Compares row counts of every table and the sum of `TotalCost` with `Total`, before and after |
-| End to end | EndToEndTests | Playwright against the compose stack with the fake gateway: book, late payment, cancel and refund, admin room and booking work, review, sign-in and out, axe on every screen, widths 360, 768 and 1440, keyboard journeys |
+| End to end | EndToEndTests | Playwright against the compose stack with Stripe test mode: book, late payment, cancel and refund, admin room and booking work, review, sign-in and out, axe on every screen, widths 360, 768 and 1440, keyboard journeys. Journeys that pay skip themselves without a Stripe test key, so also in CI |
 
 - Concurrency tests (M3-07, M4-06, S2-04, RF-03) run real parallel calls against SQL Server and repeat 20 times.
 - **Stale clock test (6.2).** With a controlled `TimeProvider` and a second connection holding the room row: (a) start confirming booking A while its hold is live, so that it waits; move the clock past the hold; through the held transaction insert booking B for the same dates and commit; A must end Expired with a refund pending and only B may block. (b) Same without B: A is Confirmed. (c) A live-hold confirmation with an overlapping blocking booking inserted directly must not confirm.
-- **Checkout races (6.3).** The fake gateway simulates key in use, definite refusal, and a timeout before and after the session was created, each against a parallel identical request. No case may expire a booking whose session is stored, settle an unknown outcome, or leave two sessions.
+- **Checkout races (6.3).** The test double of the gateway simulates key in use, definite refusal, and a timeout before and after the session was created, each against a parallel identical request. No case may expire a booking whose session is stored, settle an unknown outcome, or leave two sessions.
 - **Refunds (6.6).** A pending refund polled several times creates no second refund; a failed one is not counted; a migrated paid booking does start a refund.
 - **Cancel by a person with both roles (2.2).** Through E14 the ownership and window checks still apply.
 - **Room move.** Moving a room while a checkout runs: exactly one succeeds.
@@ -998,7 +998,7 @@ Unit tests: `tests/HotelManagementSystem.UnitTests/{Business: API, Architecture:
 |---|---|---|---|---|
 | 4.1 | DB | `Bookings` migration (user key order, hand-checked renames, checks, indexes, settled legacy rows), `bookings` step and report lists | | DM-1 to DM-4, DM-6 |
 | 4.2 | API | **First:** contracts of 5.4, the rest of `BookingRules` (availability, `IsPaid`, permitted actions, status changes with history) and its architecture check, `CurrentStatus` on `AppException`. Then search dates and the use cases `GetQuote` (E7), `CreateBooking` with the outcome table of 6.3 (E9), `GetBooking` (E11); delete old order code | 4.1 entities; `CreateBooking` needs `IPaymentGateway` from 4.3 | M3-01 to M3-08, M4-01 to M4-03, M4-10, M2-05, TX-01, TX-02, HT-03, M5-08 |
-| 4.3 | PLT | **First:** `IPaymentGateway` with typed outcomes (session, key in use, refused, unknown). Then the gateways and E20 (in `Api/Infrastructure/Payments`), the use cases `ProcessSession`, `CheckPayment` (E12), `AbandonCheckout` (E13) and `SettleHold`, `PaymentsController` with E16, and the hold worker | "First" part: none. Rest: 4.2 contracts, `BookingRules` and the `GetBooking` signature | M4-03 to M4-10 |
+| 4.3 | PLT | **First:** `IPaymentGateway` with typed outcomes (session, key in use, refused, unknown). Then the `StripePaymentGateway` (in `Api/Infrastructure/Payments`), the use cases `ProcessSession`, `CheckPayment` (E12), `AbandonCheckout` (E13) and `SettleHold`, `PaymentsController` with E16, and the hold worker | "First" part: none. Rest: 4.2 contracts, `BookingRules` and the `GetBooking` signature | M4-03 to M4-10 |
 | 4.4 | GUI | G1 to G4, `DateRange`, `Folio` | 4.2 contracts | M3-08, M4-01, M4-04, M4-09, M4-10, M5-08, TX-01 |
 | 4.5 | OPS | Payment settings, Stripe CLI profile | 4.3 | M4-05 |
 | 4.6 | QA | Stale clock test, checkout races, concurrency, time zone, webhook signature, late payment and upgrade tests; booking journey | 4.1 to 4.4 | M3, M4, TX, HT-03, DM |

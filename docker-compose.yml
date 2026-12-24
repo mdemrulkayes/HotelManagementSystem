@@ -29,7 +29,6 @@ services:
       Email__FromName: ${EMAIL_FROM_NAME:-Hotel Management System}
       Stripe__ApiKey: ${STRIPE_API_KEY:-}
       Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
-      Payments__Provider: ${PAYMENTS_PROVIDER:-Fake}
       Images__Root: /data/images
       Images__PublicBaseUrl: http://localhost:5101
     ports:

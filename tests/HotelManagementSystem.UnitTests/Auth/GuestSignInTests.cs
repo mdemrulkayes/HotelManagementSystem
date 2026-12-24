@@ -92,7 +92,7 @@ public sealed class GuestSignInTests : BunitContext
         AuthProviderInfo Info(string key, bool registration) =>
             new(key, key, $"https://{key}.example.test", "hms-guest", ["openid"], registration);
         var first = Info("first", true);
-        var config = new PublicConfig([first, Info("second", false)], PaymentsSimulated: false);
+        var config = new PublicConfig([first, Info("second", false)]);
         return new SignInService(new GuestSignInConfig(config, first),
             Services.GetRequiredService<NavigationManager>(), JSInterop.JSRuntime);
     }
