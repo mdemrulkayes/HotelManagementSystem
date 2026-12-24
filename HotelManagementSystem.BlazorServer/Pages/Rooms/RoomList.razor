@@ -82,8 +82,8 @@ else if (_result.TotalCount == 0)
 else
 {
     @* The roles keep the table readable to assistive technology when CSS lays the rows out as blocks. *@
-    <table class="data-table" role="table">
-        <caption id="rooms-caption" class="visually-hidden" tabindex="-1">Rooms</caption>
+    <table id="rooms-table" class="data-table" role="table" tabindex="-1">
+        <caption class="visually-hidden">Rooms</caption>
         <thead role="rowgroup">
             <tr role="row">
                 <th scope="col" role="columnheader">Photo</th>
@@ -327,7 +327,7 @@ else
         _focusTable = false;
 
         // The button that opened the dialog is gone with its row.
-        await Focus.ByIdAsync(_result.Items.Count > 0 ? "rooms-caption" : "page-title");
+        await Focus.ByIdAsync(_result.Items.Count > 0 ? "rooms-table" : "page-title");
     }
 
     public void Dispose()

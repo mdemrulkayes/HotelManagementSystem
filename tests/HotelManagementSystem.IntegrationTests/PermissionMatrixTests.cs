@@ -59,6 +59,13 @@ public sealed class PermissionMatrixTests(FreshApi fresh) : IClassFixture<FreshA
             Unlinked => (HttpStatusCode.Forbidden, "account_not_linked"),
             _ => (HttpStatusCode.OK, null),
         }),
+        // E4, E5: public, whoever asks. E6: User and Developer only; room 1 does not exist here, so a guest gets the problem shape.
+        new("GET", "/api/search-options", null, Ok),
+        new("GET", "/api/rooms", null, Ok),
+        new("GET", "/api/rooms?guests=2&maxRate=500&amenityIds=1&amenityIds=2", null, Ok),
+        new("GET", "/api/rooms/1", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
+        // E17: nothing is stored here, so everybody gets the same problem; the file itself is covered by ImageServingTests.
+        new("GET", "/images/none.png", null, actor => (HttpStatusCode.NotFound, "not_found")),
         // Room details on the guest site: User and Developer only. The not-found answer is still the old error shape.
         new("GET", "/api/hotelrooms/1", null, GuestOnly(HttpStatusCode.NotFound, null)),
         // Book and pay: User and Developer only.

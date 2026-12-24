@@ -105,7 +105,7 @@ public sealed class RoomListTests : AdminTestBase
         Assert.Equal(["delete 2 v2"], Rooms.Calls);
         Assert.Single(page.FindAll("tbody tr"));
         Assert.Contains("Garden was deleted.", page.Markup);
-        Assert.Contains("rooms-caption", Focused);
+        Assert.Contains("rooms-table", Focused);
     }
 
     [Fact]

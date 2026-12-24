@@ -378,6 +378,26 @@ input[type="file"] {
     font: inherit;
 }
 
+/* Looks like the secondary button; the input itself needs no box around it. */
+.photos input[type="file"] {
+    padding: 0;
+    border: 0;
+    background: none;
+}
+
+.photos input[type="file"]::file-selector-button {
+    min-height: var(--control-height);
+    margin-right: var(--space-3);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
 .photos {
     min-width: 0;
     padding: 0;

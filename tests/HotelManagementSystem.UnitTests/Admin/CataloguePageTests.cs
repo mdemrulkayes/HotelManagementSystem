@@ -105,7 +105,7 @@ public sealed class CataloguePageTests : AdminTestBase
 
         Assert.Equal(["delete RoomType 2"], Catalog.Calls);
         Assert.Contains("Suite was deleted.", Panel(page, "Room types").TextContent);
-        Assert.Contains("types-caption", Focused);
+        Assert.Contains("types-table", Focused);
     }
 
     [Fact]

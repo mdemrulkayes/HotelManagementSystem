@@ -44,11 +44,11 @@ public static class ImageFilesExtensions
             [".png"] = "image/png",
         });
 
-        // Files sit directly in the folder; a name with a further segment is never one of ours.
+        // Files sit directly in the folder; a name with a further segment, also in Windows form, is never one of ours.
         app.Use(async (context, next) =>
         {
             if (context.Request.Path.StartsWithSegments(ImageStoreOptions.RequestPath, out var rest)
-                && rest.Value is { Length: > 1 } name && name.AsSpan(1).Contains('/'))
+                && rest.Value is { Length: > 1 } name && name.AsSpan(1).IndexOfAny('/', '\\') >= 0)
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;

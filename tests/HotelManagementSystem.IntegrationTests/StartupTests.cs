@@ -43,6 +43,34 @@ public sealed class StartupTests
     }
 
     [Fact]
+    public async Task M5_14_the_api_does_not_start_without_the_public_image_address()
+    {
+        var run = await ApiProcess.RunAsync([], Complete, "Images:PublicBaseUrl");
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("'Images:PublicBaseUrl'", run.Output);
+        Assert.DoesNotContain(Secret, run.Output);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("api.example.test")]
+    [InlineData("/images")]
+    [InlineData("ftp://api.example.test")]
+    [InlineData("javascript:alert(1)")]
+    public async Task M5_14_the_api_does_not_start_with_an_image_address_that_is_not_http(string value)
+    {
+        var run = await ApiProcess.RunAsync([], [.. Complete, ("Images:PublicBaseUrl", value)]);
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("'Images:PublicBaseUrl'", run.Output);
+        // Names the setting, never the value.
+        if (value.Trim().Length > 0)
+            Assert.DoesNotContain(value, run.Output);
+    }
+
+    [Fact]
     public async Task M6_03_the_api_does_not_start_without_any_sign_in_provider()
     {
         var run = await ApiProcess.RunAsync([], Complete.Where(s => !s.Key.StartsWith(Provider)).ToArray());

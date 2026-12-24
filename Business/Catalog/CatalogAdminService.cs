@@ -116,7 +116,7 @@ public sealed class CatalogAdminService(IDbContextFactory<CoreDbContext> context
     }
 
     private static AppException Duplicate(string what) =>
-        FieldErrors.One("name", $"A {what} with this name already exists.");
+        FieldErrors.One("name", $"{(what == "amenity" ? "An" : "A")} {what} with this name already exists.");
 
     private static AppException InUse(string what) =>
         new(ErrorCodes.NotAllowed, $"This {what} is used by rooms and cannot be deleted.");
