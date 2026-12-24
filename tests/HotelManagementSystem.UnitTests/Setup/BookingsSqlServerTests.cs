@@ -163,7 +163,7 @@ public sealed class BookingsSqlServerTests : IAsyncLifetime
 
         var after = await CountsAsync();
         Assert.Equal(before.Where(t => t.Key != "RoomOrderDetails").Select(t => (t.Key, t.Value)).Order(),
-            after.Where(t => t.Key != "Bookings" && t.Key != "BookingStatusChanges").Select(t => (t.Key, t.Value)).Order());
+            after.Where(t => t.Key is not ("Bookings" or "BookingStatusChanges" or "EmailMessages" or "Reviews")).Select(t => (t.Key, t.Value)).Order());
         Assert.Equal(before["RoomOrderDetails"], after["Bookings"]);
         Assert.Equal(0, after["BookingStatusChanges"]);
         Assert.Equal(oldSum, (await QueryAsync("SELECT SUM(Total) FROM dbo.Bookings", r => r.GetDecimal(0))).Single());
@@ -257,7 +257,8 @@ public sealed class BookingsSqlServerTests : IAsyncLifetime
         Assert.Equal(before, await CountsAsync());
         Assert.Contains("RoomOrderDetails", before.Keys);
         await using var db = Context();
-        Assert.Single(await db.Database.GetPendingMigrationsAsync(Token));
+        // The failed migration and the ones after it stay pending.
+        Assert.Contains("20261224081058_Bookings", await db.Database.GetPendingMigrationsAsync(Token));
     }
 
     [Fact]
