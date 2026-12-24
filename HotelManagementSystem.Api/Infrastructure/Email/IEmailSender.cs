@@ -21,5 +21,8 @@ public interface IEmailSender
 /// <summary>Carries no address, no server reply and no inner exception, so it is safe to log.</summary>
 public sealed class EmailDeliveryException : Exception
 {
-    public EmailDeliveryException(string message) : base(message) { }
+    public EmailDeliveryException(string message, bool permanent = false) : base(message) => Permanent = permanent;
+
+    /// <summary>The server or the address refused the message for good, so a repeat cannot help.</summary>
+    public bool Permanent { get; }
 }

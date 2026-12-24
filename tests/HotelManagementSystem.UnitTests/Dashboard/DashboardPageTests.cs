@@ -293,7 +293,7 @@ public sealed class DashboardPageTests : AdminTestBase
 
         var banner = page.Find(".banner-warning");
         Assert.Contains(text, Text(banner));
-        Assert.Equal("bookings", banner.QuerySelector("a")!.GetAttribute("href"));
+        Assert.Equal("bookings?emailFailed=true", banner.QuerySelector("a")!.GetAttribute("href"));
         Assert.Equal("View bookings", banner.QuerySelector("a")!.TextContent);
     }
 

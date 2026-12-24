@@ -31,6 +31,8 @@ public sealed class BookingAdminService(IDbContextFactory<CoreDbContext> context
         var bookings = db.Bookings.AsNoTracking().AsQueryable();
         if (q.HotelId is { } hotelId)
             bookings = bookings.Where(b => b.Room!.HotelId == hotelId);
+        if (q.EmailFailedOnly)
+            bookings = bookings.Where(b => db.EmailMessages.Any(e => e.BookingId == b.Id && e.Status == EmailStatus.Failed));
         if (q.NeedsReviewOnly)
             bookings = bookings.Where(b => b.NeedsReview);
         if (q.Status is { } status)
@@ -108,10 +110,21 @@ public sealed class BookingAdminService(IDbContextFactory<CoreDbContext> context
         var history = row.History.Select(c => new BookingEvent(c.Status?.ToContract(), c.RefundState?.ToContract(),
             DateTime.SpecifyKind(c.AtUtc, DateTimeKind.Utc), c.ActorName)).ToList();
 
-        // Emails: the outbox table arrives with task 5.1; until then nothing is known.
+        var emails = await db.EmailMessages.AsNoTracking().Where(e => e.BookingId == id)
+            .Select(e => new { e.Kind, e.Status }).ToListAsync(ct);
+        EmailOutcome Outcome(EmailKind kind) => emails.FirstOrDefault(e => e.Kind == kind) is { } mail
+            ? mail.Status switch
+            {
+                EmailStatus.Sent => EmailOutcome.Sent,
+                EmailStatus.Failed => EmailOutcome.Failed,
+                EmailStatus.Off => EmailOutcome.Off,
+                _ => EmailOutcome.Pending,
+            }
+            : EmailOutcome.NotDue;
+
         return new BookingDetail(summary, b.GuestEmail, row.Phone, b.Guests, b.NightlyRate, b.TaxPercent,
             b.CancellationWindowDays, today, b.RefundFailureReason, PaymentReference(b), b.RefundId,
-            EmailOutcome.NotDue, EmailOutcome.NotDue, history, actions.CheckIn, actions.CheckOut, actions.Cancel,
+            Outcome(EmailKind.Confirmation), Outcome(EmailKind.Cancellation), history, actions.CheckIn, actions.CheckOut, actions.Cancel,
             actions.RetryRefund, RowVersions.Encode(b.RowVersion));
     }
 

@@ -38,6 +38,15 @@ internal static class BookingText
         _ => "badge-neutral",
     };
 
+    public static string Email(Business.Bookings.EmailOutcome outcome) => outcome switch
+    {
+        Business.Bookings.EmailOutcome.Sent => "Sent",
+        Business.Bookings.EmailOutcome.Pending => "Waiting to be sent",
+        Business.Bookings.EmailOutcome.Failed => "Failed",
+        Business.Bookings.EmailOutcome.Off => "Not sent: email is off",
+        _ => "Not due",
+    };
+
     public static string Money(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture) + " USD";
 
     public static string Date(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);

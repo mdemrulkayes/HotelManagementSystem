@@ -735,3 +735,30 @@ input[type="file"] {
         border-left: 0;
     }
 }
+
+/* Bookings (A6): the reason an action is blocked, the review note under a list row, and the facts of a booking */
+.hint {
+    margin-top: var(--space-2);
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.data-table .review-row td {
+    background: var(--warning-bg);
+    color: var(--warning);
+    font-size: var(--text-sm);
+}
+
+.panel > dl {
+    display: grid;
+    grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+}
+
+.panel > dl dt {
+    font-weight: 600;
+}
+
+.panel > dl dd {
+    overflow-wrap: anywhere;
+}

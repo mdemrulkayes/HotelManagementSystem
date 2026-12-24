@@ -45,6 +45,8 @@ public static class EmailExtensions
             .ValidateOnStart();
 
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<EmailOutboxProcessor>();
+        services.AddHostedService<HotelManagementSystem.Api.Workers.EmailWorker>();
         return services;
     }
 }
