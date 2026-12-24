@@ -53,6 +53,10 @@ Slice 4 also deletes the old room code that only the old checkout still uses: `a
 
 The running stack is slice 3.
 
+## Interrupted on 2026-12-24 (usage limit)
+
+All agents were stopped; "Running" below means interrupted. The unfinished files are committed as "WIP: interrupted work, not verified" on the local branches `wip/guest` (5.4), `wip/mail` (emails), `wip/rev` (reviews), `wip/pay` (refunds) and `wip/clean` (old code removal, integration tests). To resume: read each branch's last commit, finish the task, verify, then merge. `wip/life` (4.2, 5.2, 5.5, tables) passed 789 of 790 unit tests; the one failure, a menu expectation, is fixed in `wip/clean`. Worktrees are in the session scratchpad; if it is gone, run `git worktree prune` and create them again from the branches. `scratchpad/heavy.ps1` only runs one full test suite at a time (named mutex); write it again if needed.
+
 ## Slices 5 and 6, started early
 
 User decision (2026-12-24): develop slices 4 to 6 in parallel with more agents, then test (see Next). At most 6 agents at once and one full test run at a time, because memory runs out. Every agent works in its own worktree `wt-<name>` in the session scratchpad, on branch `wip/<name>`; the lead merges them one at a time after a build and tests.
@@ -62,11 +66,15 @@ User decision (2026-12-24): develop slices 4 to 6 in parallel with more agents, 
 | 5.1 `Emails` and 6.1 `Reviews` schema | Coded, committed on `wip/db`, migrations read by the lead; merged in `wt-merge`, tests running | |
 | Dashboard part of 6.2 and page A1 of 6.4 | Merged. Lead: service read, 592 of 592 unit tests with SQL Server on the merged code. To do with 5.3: count failed emails (now always 0), check the link to the bookings page | |
 | 4.5 and 5.6 settings, 6.6 README | Merged. Lead: diff read, compose and script syntax valid. Not run yet: Stripe CLI, `start.ps1` with the new options, README backup and restore commands; check them in the slice 4 hands-on test | |
-| 4.3 Stripe gateway, payment use cases, webhook, hold worker | Running (`backend-engineer-platform`, `wt-pay`) | `Business/Payments`, `Api/Infrastructure/{Payments,Workers}`, `PaymentsController` |
+| 4.3 Stripe gateway, payment use cases, webhook, hold worker | Coded, committed on `wip/pay` (rebased on `wip/life`). Lead: confirmation, release and gateway code read; session parameters accepted by real Stripe test mode | |
 | 5.2 and 5.5 cancellation, my bookings, admin bookings | Coded, committed on `wip/life`, services read by the lead. Merge after 4.2. To check then: 3 unit tests that failed only because of the 4.2 snapshot. Still open: emails in `CancelBooking.WriteCancellationEmail`, email state and filter in A6, styles for `.review-row` and `.hint` | |
 | 4.4 guest booking pages | Coded, committed on `wip/guest`, booking page read by the lead. Merge after 4.2 and 5.2. Browser tests that use the old checkout (`GuestJourneys.M2_03`) must be rewritten | |
-| How to merge these three | They start from `wip/snap42`, a snapshot of unfinished 4.2. Commit 4.2 first (the main tree). Merges are prepared and tested in `wt-merge` (`wip/merge`) and then fast-forwarded. Then `git rebase --onto feature/hotel-modernization wip/snap42 wip/<name>`. Never merge `wip/snap42` | |
-| 5.3 mail and refund workers, reviews (6.2 to 6.4) | Start when 4.2 and the schema are merged | |
+| Remove the old checkout and room code, update integration and browser tests | Running (`backend-engineer-api`, `wt-clean`, from `wip/pay` + guest pages) | old code, `IntegrationTests/**`, `EndToEndTests/**` |
+| How to merge | `wip/life` holds 4.2 + 5.2 + 5.5 + the tables. `wip/pay`, `wip/mail` and `wip/rev` start from it. `wip/guest` still starts from `wip/snap42`: `git rebase --onto <target> wip/snap42 wip/guest`. Never merge `wip/snap42`. Target for all: `wip/clean`. At the end add the email call in `ProcessSession.QueueConfirmationEmail` | |
+| 5.3 emails: outbox, sender, worker, email state in A6 and dashboard | Running (`wt-mail`, from `wip/life`) | `Business/Emails`, `Api/Infrastructure/{Email,Workers}`, small parts of A6 and dashboard |
+| 5.3 refunds: `ProcessRefund`, worker, refund notices | Running (same engineer, `wt-pay`) | `Business/Payments`, `Api/Infrastructure/Payments`, `Api/Workers` |
+| 6.2 and 6.4 reviews: services, API, admin page A7 | Running (`wt-rev`, from `wip/life`) | `Business/Reviews`, `Common/Contracts/Reviews`, admin `Pages/Reviews` |
+| 6.3 reviews in the guest site | After 5.4 and the reviews API, same engineer (`wt-guest`) | |
 | 5.4 My bookings page | Running (same engineer, `wt-guest`) | `BlazorWasm/**`, `UnitTests/Guest` |
 
 ## Open findings
