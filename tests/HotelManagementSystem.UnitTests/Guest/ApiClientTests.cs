@@ -17,7 +17,7 @@ public class ApiClientTests
     public async Task ServerFailure_ShowsDesignTextAndReference_NotServerText()
     {
         _api.On("GET /api/things", HttpStatusCode.InternalServerError,
-            new { detail = "System.NullReferenceException at X", errorMessage = "stack", referenceId = "ref-1" });
+            new { detail = "System.NullReferenceException at X", referenceId = "ref-1" });
 
         var failure = await FailureAsync();
 
@@ -37,7 +37,7 @@ public class ApiClientTests
     public async Task Unavailable_KeepsTheApiText()
     {
         _api.On("GET /api/things", HttpStatusCode.ServiceUnavailable,
-            new { detail = "Payment is not available right now.", errorMessage = "Payment is not available right now. Reference: ref-2", referenceId = "ref-2" });
+            new { detail = "Payment is not available right now.", referenceId = "ref-2" });
 
         var failure = await FailureAsync();
 
@@ -46,9 +46,9 @@ public class ApiClientTests
     }
 
     [Fact]
-    public async Task Refusal_ShowsErrorMessage_OrFieldErrors()
+    public async Task Refusal_ShowsDetail_OrFieldErrors()
     {
-        _api.On("GET /api/things", HttpStatusCode.BadRequest, new { errorMessage = "Username and password does not match" });
+        _api.On("GET /api/things", HttpStatusCode.BadRequest, new { detail = "Username and password does not match" });
         Assert.Equal("Username and password does not match", (await FailureAsync()).Message);
 
         _api.On("GET /api/things", HttpStatusCode.BadRequest,

@@ -15,8 +15,8 @@ internal static class TransactionRules
         foreach (var type in architecture.Types)
         {
             var area = FeatureRules.Area(type, root);
-            // The old repositories are exempt until they are deleted; the lock's own generated types are the lock.
-            if (area is null || FeatureRules.IsOld(area) || IsLock(type, root))
+            // The lock's own generated types are the lock.
+            if (area is null || IsLock(type, root))
                 continue;
 
             foreach (var call in type.Dependencies.OfType<MethodCallDependency>())

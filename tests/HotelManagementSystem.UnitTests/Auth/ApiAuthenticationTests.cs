@@ -123,7 +123,7 @@ public sealed class ApiAuthenticationTests : IAsyncLifetime
     [InlineData("admin", "forbidden")]
     public async Task Guest_endpoints_say_why_they_refuse(string subject, string code)
     {
-        var response = await SendAsync(HttpMethod.Post, "/api/roomorder", First.Token(subject), new { });
+        var response = await SendAsync(HttpMethod.Post, "/api/bookings", First.Token(subject), new { });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(code, await CodeAsync(response));
@@ -132,7 +132,7 @@ public sealed class ApiAuthenticationTests : IAsyncLifetime
     [Fact]
     public async Task A_linked_guest_passes_the_Guest_policy()
     {
-        var response = await SendAsync(HttpMethod.Post, "/api/roomorder", First.Token(), new { });
+        var response = await SendAsync(HttpMethod.Post, "/api/bookings", First.Token(), new { });
 
         // Past authorization: the empty order is refused by validation.
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -154,7 +154,7 @@ public sealed class ApiAuthenticationTests : IAsyncLifetime
     public async Task Endpoints_stay_closed_to_anonymous_callers_and_public_ones_stay_open()
     {
         Assert.Equal(HttpStatusCode.Unauthorized,
-            (await SendAsync(HttpMethod.Get, "/api/hotelrooms/1", null)).StatusCode);
+            (await SendAsync(HttpMethod.Get, "/api/rooms/1", null)).StatusCode);
         // A wrong method on a real route is still behind the fallback policy.
         Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Delete, "/api/me", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/config", null)).StatusCode);

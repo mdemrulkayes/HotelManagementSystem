@@ -64,7 +64,7 @@ public sealed class ApiClient(HttpClient client)
         if ((int)status >= 500 && status != HttpStatusCode.ServiceUnavailable)
             return new ApiException(ServerErrorText, status, referenceId, code: code);
 
-        var message = Text(body, "detail") ?? Text(body, "errorMessage") ?? FieldErrors(body)
+        var message = Text(body, "detail") ?? FieldErrors(body)
             ?? ((int)status >= 500 ? ServerErrorText : RefusedText);
         return new ApiException(message, status, referenceId, code: code, bookingId: Number(body, "bookingId"),
             fieldErrors: FieldErrorMap(body), currentStatus: CurrentStatusOf(body));

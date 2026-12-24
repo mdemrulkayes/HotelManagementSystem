@@ -170,13 +170,13 @@ public sealed class CatalogApiTests
     }
 
     [Fact]
-    public async Task The_old_room_endpoint_still_answers_until_the_old_screens_are_replaced()
+    public async Task The_old_room_endpoint_is_gone()
     {
         await using var database = await SqlDatabase.CreateAsync();
         await using var host = TestSignIn.Host(database.ConnectionString);
         using var client = TestSignIn.Client(host);
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/hotelrooms", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/hotelrooms", Token)).StatusCode);
     }
 
     private static string NewRoot() => Path.Combine(Path.GetTempPath(), "hms-api-img-" + Guid.NewGuid().ToString("N"));

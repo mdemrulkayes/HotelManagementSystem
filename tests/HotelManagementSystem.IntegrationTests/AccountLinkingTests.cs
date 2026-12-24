@@ -37,9 +37,9 @@ public sealed class AccountLinkingTests(UpgradedApi upgraded) : IClassFixture<Up
         Assert.Equal(users, await CountAsync("SELECT COUNT(*) FROM Users"));
         var logins = await Database.LoginsAsync(upgraded.ConnectionString, "local");
         Assert.Equal(Guest2Id, logins["sub-of-gus"]);
-        // Order 3 was paid by this account before the upgrade.
-        var order = await (await client.PostAsync("/api/roomorder/3/verify", null, Token)).JsonAsync();
-        Assert.True(order.GetProperty("isPaymentSuccessful").GetBoolean());
+        // Order 3 was paid by this account before the upgrade: it is still theirs.
+        var order = await (await client.GetAsync("/api/bookings/3", Token)).JsonAsync();
+        Assert.Equal(3, order.GetProperty("bookingId").GetInt32());
 
         // The next sign-in finds the link; nothing is added.
         using var again = upgraded.Api.ClientFor(Local.Token("sub-of-gus", "guest2@example.test", name: "Gus G."));
@@ -74,7 +74,7 @@ public sealed class AccountLinkingTests(UpgradedApi upgraded) : IClassFixture<Up
         Assert.Equal("emailUnverified", me.GetProperty("linkStatus").GetString());
         Assert.Empty(me.GetProperty("roles").EnumerateArray());
         Assert.Equal(JsonValueKindNull, me.GetProperty("phone").ValueKind);
-        await (await unverified.PostAsync("/api/roomorder/1/verify", null, Token))
+        await (await unverified.GetAsync("/api/bookings/1", Token))
             .ProblemAsync(HttpStatusCode.Forbidden, "account_not_linked");
         await (await unverified.PutAsJsonAsync("/api/me/phone", new { phone = "555 0100" }, Token))
             .ProblemAsync(HttpStatusCode.Forbidden, "account_not_linked");
@@ -99,7 +99,7 @@ public sealed class AccountLinkingTests(UpgradedApi upgraded) : IClassFixture<Up
         var me = await (await second.GetAsync("/api/me", Token)).JsonAsync();
 
         Assert.Equal("linkedElsewhere", me.GetProperty("linkStatus").GetString());
-        await (await second.PostAsync("/api/roomorder/1/verify", null, Token))
+        await (await second.GetAsync("/api/bookings/1", Token))
             .ProblemAsync(HttpStatusCode.Forbidden, "account_not_linked");
         var logins = (await Database.LoginsAsync(upgraded.ConnectionString, "local"))
             .Where(l => l.Key.StartsWith("sub-dev-")).ToList();
@@ -196,7 +196,7 @@ public sealed class AccountLinkingTests(UpgradedApi upgraded) : IClassFixture<Up
         using var stranger = upgraded.Api.ClientFor(Local.Token("sub-of-stranger", "stranger@example.test"));
         Assert.Equal("ok", await LinkStatusAsync(gus));
 
-        await (await gus.PostAsync("/api/roomorder/1/verify", null, Token)).ProblemAsync(HttpStatusCode.NotFound, "not_found");
-        await (await stranger.PostAsync("/api/roomorder/3/verify", null, Token)).ProblemAsync(HttpStatusCode.NotFound, "not_found");
+        await (await gus.GetAsync("/api/bookings/1", Token)).ProblemAsync(HttpStatusCode.NotFound, "not_found");
+        await (await stranger.GetAsync("/api/bookings/3", Token)).ProblemAsync(HttpStatusCode.NotFound, "not_found");
     }
 }

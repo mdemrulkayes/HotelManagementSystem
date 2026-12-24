@@ -12,7 +12,7 @@ public sealed class DatabaseOutageTests(FreshApi fresh) : IClassFixture<FreshApi
     public async Task M2_10_the_app_stays_live_answers_generically_and_recovers()
     {
         using var client = fresh.Api.CreateHttpsClient();
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/hotelrooms", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/search-options", Token)).StatusCode);
 
         await Database.SetOnlineAsync(fresh.ConnectionString, false);
         try
@@ -21,7 +21,7 @@ public sealed class DatabaseOutageTests(FreshApi fresh) : IClassFixture<FreshApi
             Assert.Equal(HttpStatusCode.ServiceUnavailable,
                 (await client.GetAsync("/health/ready", Token)).StatusCode);
 
-            var response = await client.GetAsync("/api/hotelrooms", Token);
+            var response = await client.GetAsync("/api/search-options", Token);
 
             var problem = await response.ProblemAsync(HttpStatusCode.InternalServerError, "server_error");
             var body = problem.GetRawText();
@@ -42,6 +42,6 @@ public sealed class DatabaseOutageTests(FreshApi fresh) : IClassFixture<FreshApi
         limit.CancelAfter(TimeSpan.FromSeconds(90));
         while ((await client.GetAsync("/health/ready", limit.Token)).StatusCode != HttpStatusCode.OK)
             await Task.Delay(500, limit.Token);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/hotelrooms", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/search-options", Token)).StatusCode);
     }
 }

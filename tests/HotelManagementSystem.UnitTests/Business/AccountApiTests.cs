@@ -30,9 +30,10 @@ public sealed class AccountApiTests
     [Theory]
     [InlineData("GET", "/api/me")]
     [InlineData("PUT", "/api/me/phone")]
-    [InlineData("POST", "/api/roomorder")]
-    [InlineData("POST", "/api/roomorder/1/verify")]
-    [InlineData("POST", "/api/stripepayment")]
+    [InlineData("POST", "/api/bookings")]
+    [InlineData("GET", "/api/bookings/1")]
+    [InlineData("POST", "/api/bookings/1/check-payment")]
+    [InlineData("POST", "/api/bookings/1/abandon")]
     public async Task An_anonymous_caller_is_refused(string method, string path)
     {
         await using var host = TestSignIn.Host();
@@ -51,9 +52,9 @@ public sealed class AccountApiTests
         await using var host = TestSignIn.Host();
         using var client = TestSignIn.Client(host, subject, role);
 
-        foreach (var path in new[] { "/api/roomorder", "/api/roomorder/1/verify", "/api/stripepayment" })
+        foreach (var path in new[] { "/api/bookings", "/api/bookings/1/check-payment", "/api/bookings/1/abandon" })
         {
-            var response = await client.PostAsJsonAsync(path, new RoomOrderDTO(), Token);
+            var response = await client.PostAsJsonAsync(path, new { }, Token);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
     }
@@ -63,7 +64,10 @@ public sealed class AccountApiTests
     [InlineData("/api/account/signup")]
     [InlineData("/api/account/signinwithfacebook")]
     [InlineData("/api/account/refresh")]
-    [InlineData("/api/roomorder/mark_payment_successful")]
+    [InlineData("/api/roomorder")]
+    [InlineData("/api/roomorder/1/verify")]
+    [InlineData("/api/stripepayment")]
+    [InlineData("/api/hotelrooms")]
     public async Task The_old_endpoints_are_gone(string path)
     {
         await using var host = TestSignIn.Host();

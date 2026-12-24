@@ -122,7 +122,7 @@ public sealed class KeycloakTests(KeycloakApi api, KeycloakFixture keycloak) : I
 
         var me = await MeAsync(api.Single, tokens.Access);
         using var client = api.Single.ClientFor(tokens.Access);
-        var order = await client.PostAsJsonAsync("/api/stripepayment", new { productName = "Room", amount = 10 }, Token);
+        var order = await client.PostAsJsonAsync("/api/bookings", new { roomId = 1, checkIn = "2031-05-01", checkOut = "2031-05-03", guests = 1 }, Token);
 
         Assert.Equal(["Admin"], me.Json.GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
         await order.ProblemAsync(HttpStatusCode.Forbidden, "forbidden");
