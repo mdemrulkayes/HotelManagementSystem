@@ -1,4 +1,5 @@
 using Common.Contracts.Bookings;
+using Common.Contracts.Shared;
 using HotelManagementSystem.BlazorWasm.Auth;
 using HotelManagementSystem.BlazorWasm.Core;
 
@@ -17,4 +18,10 @@ public class BookingService(ApiClient api, SessionMonitor session) : IBookingSer
 
     public Task<BookingResult?> Abandon(int bookingId) =>
         session.RunAsync(() => api.PostAsync<BookingResult>($"bookings/{bookingId}/abandon"));
+
+    public Task<PagedResult<MyBooking>?> List(int page) =>
+        session.RunAsync(() => api.GetAsync<PagedResult<MyBooking>>($"bookings?page={page}"));
+
+    public Task<MyBooking?> Cancel(int bookingId) =>
+        session.RunAsync(() => api.PostAsync<MyBooking>($"bookings/{bookingId}/cancel"));
 }

@@ -58,6 +58,18 @@ public class GuestCatalogTests : GuestContext
     }
 
     [Fact]
+    public void Rooms_TheRoomLinks_KeepTheStayAndTheFilters()
+    {
+        Options200();
+        Api.On("GET /api/rooms", HttpStatusCode.OK, Result(1, 1, true, Summary(2, "Sea View 2")));
+
+        var page = RoomsAt(Stay + "&typeId=6&maxRate=150&amenityIds=3&amenityIds=2");
+
+        page.WaitForAssertion(() => Assert.Equal("rooms/2?checkIn=2027-01-12&checkOut=2027-01-13&guests=1&typeId=6&maxRate=150&amenityIds=2&amenityIds=3",
+            page.Find(".room-price a").GetAttribute("href")));
+    }
+
+    [Fact]
     public void Rooms_UseTheFiltersInTheAddress_AndKeepThemInTheForm()
     {
         Options200();

@@ -47,10 +47,11 @@ public sealed class StayForm
     ];
 
     /// <summary>A relative address with the stay in its query, for links that must keep the dates and guests.</summary>
-    public string Link(string path, bool withHotel = false)
+    public string Link(string path, bool withHotel = false, IEnumerable<KeyValuePair<string, string>>? extra = null)
     {
         var parts = Query().Where(p => p.Value is not null && (withHotel || p.Key != "hotelId"))
-            .Select(p => $"{p.Key}={Uri.EscapeDataString(Convert.ToString(p.Value, CultureInfo.InvariantCulture)!)}");
+            .Select(p => $"{p.Key}={Uri.EscapeDataString(Convert.ToString(p.Value, CultureInfo.InvariantCulture)!)}")
+            .Concat((extra ?? []).Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
         var query = string.Join('&', parts);
         return query.Length == 0 ? path : $"{path}?{query}";
     }

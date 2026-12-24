@@ -505,3 +505,13 @@
         width: 100%;
     }
 }
+
+/* Status badges: a word always goes with the colour */
+.badge-success { background: var(--success-bg); color: var(--success); }
+.badge-warning { background: var(--warning-bg); color: var(--warning); }
+.badge-info { background: var(--info-bg); color: var(--info); }
+.badge-danger { background: var(--danger-bg); color: var(--danger); }
+
+.booking-row .room-price p {
+    margin: 0;
+}

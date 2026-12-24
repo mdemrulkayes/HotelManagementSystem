@@ -104,7 +104,7 @@
                             <p class="room-total">@Display.Money(room.Total, room.Currency)</p>
                             <p>@Display.Count(room.Nights, "night"), incl. tax</p>
                             <p class="room-rate">@Display.Money(room.NightlyRate, room.Currency) a night</p>
-                            <a class="btn btn-primary" href="@_stay.Link($"rooms/{room.RoomId}")">
+                            <a class="btn btn-primary" href="@_stay.Link($"rooms/{room.RoomId}", extra: FilterQuery())">
                                 @(Account.IsSignedIn ? "View room" : "Sign in to view and book")<span class="visually-hidden">: @room.Name</span>
                             </a>
                         </div>
@@ -145,6 +145,14 @@
 
     /// <summary>Type, rate and amenities. Hotel and guests belong to the search bar.</summary>
     private int FilterCount => _filters.ActiveCount - (_filters.HotelId is null ? 0 : 1) - (string.IsNullOrWhiteSpace(_filters.Guests) ? 0 : 1);
+
+    /// <summary>Type, rate and amenities, so that "Back to results" on the room page finds the same list.</summary>
+    private IEnumerable<KeyValuePair<string, string>> FilterQuery()
+    {
+        if (_filters.TypeId is { } type) yield return new("typeId", type.ToString(CultureInfo.InvariantCulture));
+        if (Blank(_filters.MaxRate) is { } rate) yield return new("maxRate", rate);
+        foreach (var id in _filters.AmenityIds.Order()) yield return new("amenityIds", id.ToString(CultureInfo.InvariantCulture));
+    }
 
     protected override void OnInitialized() => _optionsLoading = LoadOptionsAsync();
 

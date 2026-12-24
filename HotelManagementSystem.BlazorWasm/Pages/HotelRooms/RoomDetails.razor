@@ -188,6 +188,10 @@ else
     [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInText { get; set; }
     [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutText { get; set; }
     [SupplyParameterFromQuery(Name = "guests")] public string? GuestsText { get; set; }
+    // Only carried back to the results; the room page itself does not use them.
+    [SupplyParameterFromQuery(Name = "typeId")] public string? TypeIdText { get; set; }
+    [SupplyParameterFromQuery(Name = "maxRate")] public string? MaxRateText { get; set; }
+    [SupplyParameterFromQuery(Name = "amenityIds")] public string[]? AmenityIdTexts { get; set; }
 
     /// <summary>The results for this stay, so that the dates and guests are not lost on the way back.</summary>
     private string BackToResults
@@ -196,7 +200,11 @@ else
         {
             var stay = _stay.Clone();
             stay.HotelId = _info?.HotelId;
-            return stay.Link("rooms", withHotel: _info is not null);
+            var filters = new List<KeyValuePair<string, string>>();
+            if (!string.IsNullOrWhiteSpace(TypeIdText)) filters.Add(new("typeId", TypeIdText.Trim()));
+            if (!string.IsNullOrWhiteSpace(MaxRateText)) filters.Add(new("maxRate", MaxRateText.Trim()));
+            foreach (var id in AmenityIdTexts ?? []) filters.Add(new("amenityIds", id));
+            return stay.Link("rooms", withHotel: _info is not null, extra: filters);
         }
     }
 

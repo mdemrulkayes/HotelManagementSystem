@@ -1,4 +1,5 @@
 using Common.Contracts.Bookings;
+using Common.Contracts.Shared;
 
 namespace HotelManagementSystem.BlazorWasm.Core;
 
@@ -16,4 +17,8 @@ public interface IBookingService
     Task<BookingResult?> CheckPayment(int bookingId);
     /// <summary>E13: the guest left the payment page without paying.</summary>
     Task<BookingResult?> Abandon(int bookingId);
+    /// <summary>E10: the caller's bookings, newest first, 20 a page.</summary>
+    Task<PagedResult<MyBooking>?> List(int page);
+    /// <summary>E14: cancels a Confirmed booking inside its window and returns it as it is now.</summary>
+    Task<MyBooking?> Cancel(int bookingId);
 }

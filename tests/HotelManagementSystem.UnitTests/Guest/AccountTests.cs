@@ -33,7 +33,7 @@ public class AccountTests : GuestContext
         Assert.Contains("Profile", header.TextContent);
         Assert.Contains("Sign out", header.TextContent);
         Assert.DoesNotContain("Register", header.TextContent);
-        Assert.DoesNotContain("My bookings", header.TextContent);
+        Assert.Contains("My bookings", header.TextContent);
     }
 
     [Theory]

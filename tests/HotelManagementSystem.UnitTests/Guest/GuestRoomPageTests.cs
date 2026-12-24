@@ -322,6 +322,17 @@ public class GuestRoomPageTests : GuestContext
     }
 
     [Fact]
+    public async Task Room_BackLink_AlsoKeepsTypeRateAndAmenityFilters()
+    {
+        var page = await OpenAsync(Stay + "&typeId=6&maxRate=150&amenityIds=2&amenityIds=3");
+
+        Assert.Equal("rooms?hotelId=1&checkIn=2027-01-20&checkOut=2027-01-23&guests=2&typeId=6&maxRate=150&amenityIds=2&amenityIds=3",
+            page.Find(".back-link").GetAttribute("href"));
+        page.Find("#check-out").Change("2027-01-24");
+        Assert.Contains("typeId=6&maxRate=150&amenityIds=2&amenityIds=3", Navigation.Uri);
+    }
+
+    [Fact]
     public async Task Room_AVisitor_SignsInAndComesBackToTheSameRoomAndStay()
     {
         Navigation.NavigateTo("/rooms/2" + Stay);
