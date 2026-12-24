@@ -87,7 +87,8 @@ public class ApiClientTests
         Assert.Equal(expected, ApiSettings.FromConfiguration(configured).BaseAddress?.AbsoluteUri);
 
     [Theory]
-    [InlineData("/hotel/room-details/2", "/hotel/room-details/2")]
+    [InlineData("/rooms/2?checkIn=2027-01-20&checkOut=2027-01-23&guests=2", "/rooms/2?checkIn=2027-01-20&checkOut=2027-01-23&guests=2")]
+    [InlineData("/booking/7?cancelled=true", "/booking/7?cancelled=true")]
     [InlineData("/https://evil.example/x", "/https://evil.example/x")]
     [InlineData("/javascript:alert(1)", "/javascript:alert(1)")]
     [InlineData(null, "/")]
@@ -95,7 +96,7 @@ public class ApiClientTests
     [InlineData("//evil.example", "/")]
     [InlineData("/\\evil.example", "/")]
     [InlineData("/\t/evil.example", "/")]
-    [InlineData("hotel/rooms", "/")]
+    [InlineData("rooms", "/")]
     public void ReturnUrl_StaysOnThisSite(string? given, string expected)
     {
         var local = ReturnUrl.Local(given);

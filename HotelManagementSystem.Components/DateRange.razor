@@ -1,0 +1,69 @@
+@using System.Globalization
+
+<fieldset class="date-range">
+    <legend class="@(HideLegend ? "visually-hidden" : null)">Your stay</legend>
+    <div class="field-pair">
+        <Field Label="Check-in" Id="check-in" Error="@CheckInError">
+            <input @attributes="context.Attributes" type="date" value="@Iso(CheckIn)" min="@Iso(Min)" required
+                   @onchange="OnCheckInChanged" />
+        </Field>
+        <Field Label="Check-out" Id="check-out" Error="@CheckOutError">
+            <input @attributes="context.Attributes" type="date" value="@Iso(CheckOut)" min="@Iso(CheckIn?.AddDays(1) ?? Min)"
+                   max="@Iso(CheckIn?.AddDays(MaxNights))" required @onchange="OnCheckOutChanged" />
+        </Field>
+    </div>
+    <p class="stay-nights" role="status">@Summary</p>
+</fieldset>
+
+@code {
+    private string? _moved;
+
+    /// <summary>The longest stay the native control offers.</summary>
+    public const int MaxNights = 30;
+
+    [Parameter] public DateOnly? CheckIn { get; set; }
+    [Parameter] public DateOnly? CheckOut { get; set; }
+    [Parameter] public EventCallback<DateOnly?> CheckInChanged { get; set; }
+    [Parameter] public EventCallback<DateOnly?> CheckOutChanged { get; set; }
+    /// <summary>The first day that can be chosen: the hotel's own today when a hotel is known. Null sets no limit.</summary>
+    [Parameter] public DateOnly? Min { get; set; }
+    /// <summary>For a search bar that names its own purpose; the legend stays for screen readers.</summary>
+    [Parameter] public bool HideLegend { get; set; }
+    [Parameter] public string? CheckInError { get; set; }
+    [Parameter] public string? CheckOutError { get; set; }
+
+    private int Nights => CheckIn is { } a && CheckOut is { } b ? b.DayNumber - a.DayNumber : 0;
+
+    private string Summary => _moved ?? (CheckIn is null || CheckOut is null
+        ? "Choose your dates."
+        : Nights < 1 ? "Check-out must be after check-in." : Nights == 1 ? "1 night" : $"{Nights} nights");
+
+    private static string? Iso(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static DateOnly? Parse(object? value) =>
+        DateOnly.TryParseExact(value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date : null;
+
+    private async Task OnCheckInChanged(ChangeEventArgs e)
+    {
+        _moved = null;
+        var checkIn = Parse(e.Value);
+        CheckIn = checkIn;
+        await CheckInChanged.InvokeAsync(checkIn);
+        if (checkIn is { } day && CheckOut is { } checkOut && checkOut <= day)
+        {
+            var next = day.AddDays(1);
+            CheckOut = next;
+            _moved = $"Check-out moved to {next.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)}. {Nights} night";
+            await CheckOutChanged.InvokeAsync(next);
+        }
+    }
+
+    private async Task OnCheckOutChanged(ChangeEventArgs e)
+    {
+        _moved = null;
+        var checkOut = Parse(e.Value);
+        CheckOut = checkOut;
+        await CheckOutChanged.InvokeAsync(checkOut);
+    }
+}

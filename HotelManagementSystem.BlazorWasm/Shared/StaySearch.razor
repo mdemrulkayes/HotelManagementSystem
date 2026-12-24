@@ -1,36 +1,59 @@
-<EditForm Context="form" Model="Stay" OnValidSubmit="() => OnSearch.InvokeAsync()" class="stay-search" role="search">
-    <fieldset>
-        <legend class="visually-hidden">Your stay</legend>
-        <Field Label="Check-in" Id="check-in">
-            <InputDate TValue="DateTime" @attributes="context.Attributes" Value="Stay.StartDate"
-                       ValueChanged="SetCheckIn" ValueExpression="() => Stay.StartDate" />
-        </Field>
-        <Field Label="Check-out" Id="check-out">
-            <InputDate @attributes="context.Attributes" @bind-Value="Stay.EndDate" min="@Iso(Stay.StartDate.AddDays(1))" />
-        </Field>
-        <p class="stay-nights" role="status">@Summary</p>
-        <Button Type="submit" Label="@SubmitLabel" Busy="Busy" BusyLabel="Searching..." Disabled="Stay.Nights < 1" />
-    </fieldset>
-</EditForm>
+@using Common.Contracts.Catalog
+
+<form class="stay-search" role="search" aria-label="Find a room" novalidate @onsubmit="SubmitAsync">
+    <Field Label="Hotel" Id="stay-hotel" Optional="true">
+        <select @attributes="context.Attributes" disabled="@(Options is null && !OptionsFailed)"
+                @onchange="e => Stay.HotelId = int.TryParse(e.Value?.ToString(), out var id) ? id : null">
+            @if (Options is null && !OptionsFailed)
+            {
+                <option value="">Loading hotels</option>
+            }
+            else
+            {
+                <option value="" selected="@(Stay.HotelId is null)">Any</option>
+                @foreach (var hotel in Options?.Hotels ?? [])
+                {
+                    <option value="@hotel.Id" selected="@(Stay.HotelId == hotel.Id)">@hotel.Name</option>
+                }
+            }
+        </select>
+    </Field>
+    <DateRange CheckIn="Stay.CheckIn" CheckOut="Stay.CheckOut" Min="Min" HideLegend="true"
+               CheckInChanged="d => Stay.CheckIn = d" CheckOutChanged="d => Stay.CheckOut = d"
+               CheckInError="@ErrorFor("checkIn")" CheckOutError="@ErrorFor("checkOut")" />
+    <Field Label="Guests" Id="stay-guests" Error="@ErrorFor("guests")">
+        <input @attributes="context.Attributes" type="number" min="1" step="1" inputmode="numeric" required
+               value="@Stay.Guests" @oninput="e => Stay.Guests = e.Value?.ToString()" />
+    </Field>
+    <Button Type="submit" Label="@SubmitLabel" Busy="Busy" BusyLabel="Searching..." />
+</form>
 
 @code {
-    [Parameter, EditorRequired] public HomeModelVm Stay { get; set; } = default!;
+    private IReadOnlyDictionary<string, string> _errors = new Dictionary<string, string>();
+
+    [Parameter, EditorRequired] public StayForm Stay { get; set; } = default!;
+    /// <summary>Null while loading or when they could not be loaded (see <see cref="OptionsFailed"/>).</summary>
+    [Parameter] public SearchOptions? Options { get; set; }
+    [Parameter] public bool OptionsFailed { get; set; }
     [Parameter] public string SubmitLabel { get; set; } = "Search rooms";
     [Parameter] public bool Busy { get; set; }
+    /// <summary>What the server said about the fields of the last search.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string[]>? ServerErrors { get; set; }
     [Parameter] public EventCallback OnSearch { get; set; }
 
-    private string Summary => Stay.Nights switch
-    {
-        < 1 => "Check-out must be after check-in.",
-        1 => "1 night",
-        var nights => $"{nights} nights"
-    };
+    /// <summary>A hotel's own today when a hotel is chosen; without one the server decides what is too early.</summary>
+    private DateOnly? Min => Stay.HotelId is { } id ? Options?.Hotels.FirstOrDefault(h => h.Id == id)?.HotelToday : null;
 
-    private static string Iso(DateTime date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private string? ErrorFor(string field) =>
+        _errors.GetValueOrDefault(field) ?? (ServerErrors?.GetValueOrDefault(field) is { Length: > 0 } messages ? messages[0] : null);
 
-    private void SetCheckIn(DateTime value)
+    private async Task SubmitAsync()
     {
-        Stay.StartDate = value;
-        if (Stay.EndDate.Date <= value.Date) Stay.EndDate = value.AddDays(1);
+        if (Busy) return;
+
+        _errors = Stay.Validate();
+        if (_errors.Count > 0) return;
+
+        await OnSearch.InvokeAsync();
     }
 }

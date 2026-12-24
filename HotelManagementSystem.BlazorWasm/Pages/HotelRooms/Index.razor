@@ -1,12 +1,10 @@
+@page "/rooms"
 @page "/hotel/rooms"
 @inject ICatalogService Catalog
 @inject GuestAccount Account
-@inject ILocalStorageService LocalStorage
 @inject NavigationManager Navigation
-@inject TimeProvider Clock
 @using System.Globalization
 @using System.Net
-@using Blazored.LocalStorage
 @using RoomSearch = Common.Contracts.Rooms.RoomSearch
 @using RoomSearchResult = Common.Contracts.Rooms.RoomSearchResult
 
@@ -15,12 +13,13 @@
 <PageHeader Title="Rooms" />
 
 <div class="panel">
-    <StaySearch Stay="_stay" SubmitLabel="Update dates" OnSearch="UpdateStayAsync" />
+    <StaySearch Stay="_draft" Options="_options" OptionsFailed="_optionsFailed" SubmitLabel="Search rooms"
+                ServerErrors="_error?.FieldErrors" OnSearch="UpdateStayAsync" />
 </div>
 
 <div class="results-layout">
     <div class="results-filters">
-        <FilterPanel Options="_options" OptionsFailed="_optionsFailed" Values="_filters" OnApply="ApplyFiltersAsync"
+        <FilterPanel StayInSearchBar="true" Options="_options" OptionsFailed="_optionsFailed" Values="_filters" OnApply="ApplyFiltersAsync"
                      OnClear="ClearFiltersAsync" />
     </div>
 
@@ -72,7 +71,7 @@
         }
         else if (_result.Rooms.Items.Count == 0)
         {
-            @if (_filters.ActiveCount > 0)
+            @if (FilterCount > 0)
             {
                 <EmptyState Title="No rooms match your filters." Text="Try fewer filters. Your dates are kept.">
                     <Button Label="Clear filters" OnClick="_ => ClearFiltersAsync()" />
@@ -81,7 +80,7 @@
             else
             {
                 <EmptyState Title="No rooms are listed for these dates." Text="Try other dates.">
-                    <a class="btn btn-primary" href="@Navigation.ToBaseRelativePath(Navigation.Uri)#check-in">Change dates</a>
+                    <a class="btn btn-primary" href="@(Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0] + "#check-in")">Change dates</a>
                 </EmptyState>
             }
         }
@@ -105,7 +104,7 @@
                             <p class="room-total">@Display.Money(room.Total, room.Currency)</p>
                             <p>@Display.Count(room.Nights, "night"), incl. tax</p>
                             <p class="room-rate">@Display.Money(room.NightlyRate, room.Currency) a night</p>
-                            <a class="btn btn-primary" href="@($"hotel/room-details/{room.RoomId}")">
+                            <a class="btn btn-primary" href="@_stay.Link($"rooms/{room.RoomId}")">
                                 @(Account.IsSignedIn ? "View room" : "Sign in to view and book")<span class="visually-hidden">: @room.Name</span>
                             </a>
                         </div>
@@ -119,11 +118,11 @@
 </div>
 
 @code {
-    private const string StayKey = "InitialRoomBookingInfo";
-
-    private HomeModelVm _stay = new();
+    private StayForm _stay = new();
+    private StayForm _draft = new();
     private SearchOptions? _options;
     private bool _optionsFailed;
+    private Task _optionsLoading = Task.CompletedTask;
     private RoomSearchResult? _result;
     private ApiException? _error;
     private List<string> _problems = [];
@@ -144,11 +143,10 @@
     [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutText { get; set; }
     [SupplyParameterFromQuery(Name = "page")] public string? PageText { get; set; }
 
-    protected override void OnInitialized()
-    {
-        _stay = HomeModelVm.Tonight(Clock);
-        _ = LoadOptionsAsync();
-    }
+    /// <summary>Type, rate and amenities. Hotel and guests belong to the search bar.</summary>
+    private int FilterCount => _filters.ActiveCount - (_filters.HotelId is null ? 0 : 1) - (string.IsNullOrWhiteSpace(_filters.Guests) ? 0 : 1);
+
+    protected override void OnInitialized() => _optionsLoading = LoadOptionsAsync();
 
     protected override async Task OnParametersSetAsync()
     {
@@ -159,13 +157,21 @@
         _loadedKey = key;
 
         _problems = ReadAddress();
-        if (_problems.Count == 0) await SearchAsync();
-        else
+        _draft = _stay.Clone();
+        if (_problems.Count > 0)
         {
             _generation++;
             _result = null;
             _error = null;
             _loading = false;
+        }
+        else if (_stay.CheckIn is null && _stay.CheckOut is null)
+        {
+            await StartWithDefaultDatesAsync();
+        }
+        else
+        {
+            await SearchAsync();
         }
     }
 
@@ -198,6 +204,32 @@
         await InvokeAsync(StateHasChanged);
     }
 
+    /// <summary>No dates in the address: today is the hotel's, so the first day comes from the server's hotel list.</summary>
+    private async Task StartWithDefaultDatesAsync()
+    {
+        _generation++;
+        _result = null;
+        _error = null;
+        _loading = true;
+        await _optionsLoading;
+        _loading = false;
+
+        var today = _stay.HotelId is { } id
+            ? _options?.Hotels.FirstOrDefault(h => h.Id == id)?.HotelToday
+            : _options?.Hotels.Count > 0 ? _options.Hotels.Min(h => h.HotelToday) : null;
+        if (today is not { } first)
+        {
+            _problems = ["Choose your check-in and check-out dates, then search."];
+            return;
+        }
+
+        _stay.CheckIn = first;
+        _stay.CheckOut = first.AddDays(1);
+        _stay.Guests ??= "1";
+        _draft = _stay.Clone();
+        GoTo(_filters, 1, replace: true);
+    }
+
     /// <summary>Reads the address into the filters, the page and the stay. Returns what is wrong with it.</summary>
     private List<string> ReadAddress()
     {
@@ -216,25 +248,27 @@
         problems.AddRange(_filters.Validate().Select(error => error.Key == "guests"
             ? "Guests must be a whole number, 1 or more." : "Maximum rate must be a number above 0."));
 
+        // One guest unless the address says more: the same default as the home page.
+        _filters.Guests ??= "1";
+
         _page = 1;
         if (Blank(PageText) is { } page && (!int.TryParse(page, NumberStyles.None, CultureInfo.InvariantCulture, out _page) || _page < 1))
             problems.Add("The page in the address isn't valid.");
 
+        _stay = new StayForm { HotelId = _filters.HotelId, Guests = _filters.Guests };
         if (Blank(CheckInText) is null && Blank(CheckOutText) is null) return problems;
 
-        if (TryDate(CheckInText) is { } checkIn && TryDate(CheckOutText) is { } checkOut)
+        if (StayForm.ParseDate(CheckInText) is { } checkIn && StayForm.ParseDate(CheckOutText) is { } checkOut)
         {
+            _stay.CheckIn = checkIn;
+            _stay.CheckOut = checkOut;
             if (checkOut <= checkIn) problems.Add("Check-out must be after check-in.");
-            else _stay = new HomeModelVm { StartDate = checkIn.ToDateTime(default), EndDate = checkOut.ToDateTime(default), TotalDay = checkOut.DayNumber - checkIn.DayNumber };
         }
         else problems.Add("Check-in and check-out must both be dates, like 2027-01-12.");
         return problems;
     }
 
     private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-
-    private static DateOnly? TryDate(string? text) =>
-        DateOnly.TryParseExact(text?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     private async Task SearchAsync()
     {
@@ -243,19 +277,8 @@
         _result = null;
         _loading = true;
 
-        // Dates in the address win. Without them: the stay chosen on the home page, if it is not in the past.
-        if (Blank(CheckInText) is null)
-        {
-            var stored = await LocalStorage.ReadAsync<HomeModelVm>(StayKey);
-            _stay = stored is { Nights: > 0 } && stored.StartDate.Date >= Clock.GetLocalNow().Date ? stored : HomeModelVm.Tonight(Clock);
-        }
-        else
-        {
-            await LocalStorage.SetItemAsync(StayKey, _stay);
-        }
-
-        var search = new RoomSearch(DateOnly.FromDateTime(_stay.StartDate), DateOnly.FromDateTime(_stay.EndDate),
-            _filters.GuestCount, _filters.HotelId, _filters.TypeId,
+        // The server decides what is a valid stay and what is free. Guests are required from slice 4 on.
+        var search = new RoomSearch(_stay.CheckIn, _stay.CheckOut, _filters.GuestCount, _filters.HotelId, _filters.TypeId,
             _filters.AmenityIds.Count == 0 ? null : _filters.AmenityIds.ToArray(), _filters.MaxRateAmount, _page);
         try
         {
@@ -272,22 +295,27 @@
         _loading = false;
     }
 
-    private async Task UpdateStayAsync()
+    private Task UpdateStayAsync()
     {
-        _stay.TotalDay = _stay.Nights;
-        await LocalStorage.SetItemAsync(StayKey, _stay);
+        // The search bar is a draft until "Search rooms": only then does the address change.
+        _stay = _draft.Clone();
+        _filters.HotelId = _stay.HotelId;
+        _filters.Guests = _stay.Guests;
         GoTo(_filters, 1);
+        return Task.CompletedTask;
     }
 
     private Task ApplyFiltersAsync(RoomFilterValues values)
     {
+        values.HotelId = _stay.HotelId;
+        values.Guests = _stay.Guests;
         GoTo(values, 1);
         return Task.CompletedTask;
     }
 
     private Task ClearFiltersAsync()
     {
-        GoTo(new RoomFilterValues(), 1);
+        GoTo(new RoomFilterValues { HotelId = _stay.HotelId, Guests = _stay.Guests }, 1);
         return Task.CompletedTask;
     }
 
@@ -299,16 +327,16 @@
     }
 
     /// <summary>Puts the state into the address; the new address then loads through <see cref="OnParametersSetAsync"/>.</summary>
-    private void GoTo(RoomFilterValues filters, int page) =>
+    private void GoTo(RoomFilterValues filters, int page, bool replace = false) =>
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
             ["hotelId"] = filters.HotelId,
             ["typeId"] = filters.TypeId,
             ["amenityIds"] = filters.AmenityIds.Count == 0 ? null : filters.AmenityIds.Order().ToArray(),
             ["maxRate"] = Blank(filters.MaxRate),
-            ["guests"] = Blank(filters.Guests),
-            ["checkIn"] = _stay.Nights > 0 ? _stay.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
-            ["checkOut"] = _stay.Nights > 0 ? _stay.EndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null,
+            ["guests"] = Blank(_stay.Guests ?? filters.Guests),
+            ["checkIn"] = _stay.CheckIn is { } a ? StayForm.Iso(a) : null,
+            ["checkOut"] = _stay.CheckOut is { } b ? StayForm.Iso(b) : null,
             ["page"] = page > 1 ? page : null
-        }));
+        }), replace: replace);
 }

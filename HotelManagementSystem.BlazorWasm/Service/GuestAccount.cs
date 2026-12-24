@@ -75,6 +75,9 @@ public sealed class GuestAccount : IDisposable
         // What the sign-in before this one kept, tokens included.
         await _storage.RemoveItemAsync("UserDetails");
         await _storage.RemoveItemAsync("IsLoggedIn");
+        // What the old checkout kept: the booking now lives only on the server.
+        await _storage.RemoveItemAsync("OrderDetails");
+        await _storage.RemoveItemAsync("InitialRoomBookingInfo");
         await ApplyAsync(await ReadStateAsync());
     }
 
@@ -123,7 +126,6 @@ public sealed class GuestAccount : IDisposable
     {
         if (Subject is { } subject)
             await _storage.SetItemAsync(SignOutMarkKey, new SignOutMark(subject, _clock.GetUtcNow().ToUnixTimeMilliseconds()));
-        await _storage.RemoveItemAsync("OrderDetails");
         await SetSessionItemAsync(SignedOutNoticeKey, "1");
         await RemoveSessionItemAsync(SignedInAtKey);
         signIn.SignOut();

@@ -25,9 +25,9 @@ public class Program
         builder.Services.AddScoped<ApiClient>();
         builder.Services.AddScoped<GuestAccount>();
         builder.Services.AddScoped(_ => new ProviderProbe(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }));
-        builder.Services.AddScoped<IHotelRoomService, HotelRoomService>();
         builder.Services.AddScoped<ICatalogService, CatalogService>();
-        builder.Services.AddScoped<IStripePaymentService, StripePaymentService>();
+        builder.Services.AddScoped<IBookingService, BookingService>();
+        builder.Services.AddSingleton(BookingPolling.Default);
         builder.Services.AddBlazoredLocalStorage();
 
         var host = builder.Build();

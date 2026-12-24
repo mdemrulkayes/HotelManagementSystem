@@ -100,20 +100,33 @@
     outline-color: var(--brass);
 }
 
-/* Date search */
-.stay-search fieldset {
+/* Stay search: hotel, dates, guests, button */
+.stay-search {
     display: grid;
-    grid-template-columns: 1fr 1fr auto;
-    align-items: end;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 7rem auto;
+    align-items: start;
     gap: var(--space-3) var(--space-4);
+}
+
+.stay-search .btn {
+    align-self: start;
+    margin-top: 1.75rem;
+}
+
+.date-range {
     min-width: 0;
+    margin: 0;
     padding: 0;
     border: 0;
 }
 
+.date-range legend {
+    padding: 0;
+    font-weight: 600;
+}
+
 .stay-nights {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    margin-top: var(--space-2);
     color: var(--ink-muted);
 }
 
@@ -282,6 +295,34 @@
     font-weight: 600;
 }
 
+.folio-compact {
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+}
+
+.folio-unavailable dd {
+    color: var(--ink-muted);
+}
+
+.booking-note {
+    margin: var(--space-3) 0;
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+/* The result of a booking: one centred column, text left */
+.booking-result.narrow {
+    max-width: 36rem;
+}
+
+.booking-reference {
+    color: var(--ink-muted);
+}
+
+.booking-facts p {
+    margin: 0;
+}
+
 /* Single-column screens: sign-in, registration, booking result */
 .narrow {
     max-width: 28rem;
@@ -400,6 +441,15 @@
 
 /* Tablet and mobile */
 @media (max-width: 1023px) {
+    .stay-search {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .date-range {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+
     .room-detail {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas: "gallery" "booking" "about";
@@ -433,12 +483,12 @@
 }
 
 @media (max-width: 639px) {
-    .stay-search fieldset {
+    .stay-search {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .stay-nights {
-        grid-row: auto;
+    .stay-search .btn {
+        margin-top: 0;
     }
 
     .room-row {

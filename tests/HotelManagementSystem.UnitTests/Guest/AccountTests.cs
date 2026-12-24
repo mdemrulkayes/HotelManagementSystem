@@ -121,7 +121,7 @@ public class AccountTests : GuestContext
     {
         await SignInAsync(Person(roles: "Admin"));
 
-        var page = Route<BlazorWasm.Pages.Stripe.Success_payment>();
+        var page = Route<BlazorWasm.Pages.Bookings.BookingStatusPage>();
 
         Assert.Contains("You don't have access to this page", page.Markup);
     }
@@ -189,15 +189,25 @@ public class AccountTests : GuestContext
     }
 
     [Fact]
-    public async Task SignOut_TellsOtherTabs_AndDropsTheStoredOrder()
+    public async Task Start_RemovesWhatTheOldCheckoutKeptInTheBrowser()
+    {
+        await Storage.SetItemAsync("OrderDetails", new { Id = 1 }, Xunit.TestContext.Current.CancellationToken);
+        await Storage.SetItemAsync("InitialRoomBookingInfo", new { TotalDay = 1 }, Xunit.TestContext.Current.CancellationToken);
+
+        await SignInAsync();
+
+        Assert.False(await Storage.ContainKeyAsync("OrderDetails", Xunit.TestContext.Current.CancellationToken));
+        Assert.False(await Storage.ContainKeyAsync("InitialRoomBookingInfo", Xunit.TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SignOut_TellsOtherTabs()
     {
         var account = await SignInAsync();
-        await Storage.SetItemAsync("OrderDetails", new { Id = 1 }, Xunit.TestContext.Current.CancellationToken);
 
         await account.SignOutAsync(Services.GetRequiredService<SignInService>());
 
         Assert.True(await Storage.ContainKeyAsync(GuestAccount.SignOutMarkKey, Xunit.TestContext.Current.CancellationToken));
-        Assert.False(await Storage.ContainKeyAsync("OrderDetails", Xunit.TestContext.Current.CancellationToken));
         Assert.EndsWith("authentication/logout", Navigation.Uri);
     }
 }
