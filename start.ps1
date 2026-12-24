@@ -15,6 +15,8 @@ param(
     [switch]$BackupConfirmed,
     # Folder with room images of the old version; copied into the images volume, never overwriting.
     [string]$ImportImages,
+    # Also runs the Stripe CLI, which forwards Stripe test-mode events to the API (profile "stripe").
+    [switch]$WithStripeCli,
     # For CI, which brings its own temporary services.
     [switch]$SkipInfrastructure
 )
@@ -93,6 +95,20 @@ function Request-Secret([string]$Name, [string]$Prompt) {
 Request-Secret "MSSQL_SA_PASSWORD" "Password of the shared SQL Server (see the Infrastructure repository)"
 Request-Secret "KEYCLOAK_ADMIN_PASSWORD" "Password of the Keycloak admin (see the Infrastructure README)"
 
+# Payments use Stripe in test mode only. This warns and refuses nothing.
+$stripeKey = if ($settings["STRIPE_API_KEY"]) { $settings["STRIPE_API_KEY"] } else { $env:STRIPE_API_KEY }
+if (-not $stripeKey) {
+    Write-Host "Note: STRIPE_API_KEY is empty. The apps start, but checkout answers that payment is unavailable." -ForegroundColor Yellow
+}
+elseif ($stripeKey -notmatch '^(sk|rk)_test_') {
+    Write-Host "WARNING: STRIPE_API_KEY is not a test key (sk_test_... or rk_test_...). Use test mode on this machine." -ForegroundColor Yellow
+}
+$stripeProfile = @()
+if ($WithStripeCli) {
+    if ($stripeKey) { $stripeProfile = @("--profile", "stripe") }
+    else { Write-Host "The Stripe CLI was not started: it needs STRIPE_API_KEY." -ForegroundColor Yellow }
+}
+
 # 2. Docker engine and shared services
 if (-not $SkipInfrastructure) {
     & $infrastructureScript "mssql,keycloak,mail"
@@ -138,13 +154,16 @@ if ($setupExit -ne 0) {
 }
 
 # 5. Apps
-Invoke-Compose up -d --wait --wait-timeout 180
+Invoke-Compose @stripeProfile up -d --wait --wait-timeout 180
 
 Write-Host ""
 Write-Host "Guest site  http://localhost:5103"
 Write-Host "Admin site  http://localhost:5102"
 Write-Host "API         http://localhost:5101"
 Write-Host "Mail inbox  http://localhost:8025"
+if ($stripeProfile.Count) {
+    Write-Host "Stripe CLI  running. Its signing secret (whsec_...): docker compose logs hms-stripe-cli. Put it in STRIPE_WEBHOOK_SECRET in .env and run ./start.ps1 -WithStripeCli again."
+}
 Write-Host "Demo sign-ins: demo-admin and demo-user; passwords are HMS_DEMO_ADMIN_PASSWORD and HMS_DEMO_USER_PASSWORD in .env."
 # The report exists only after an upgrade step was recorded. It can hold email addresses, so it is not printed here.
 docker compose --project-directory $root -f (Join-Path $root "docker-compose.yml") run --rm --no-deps `

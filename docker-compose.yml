@@ -20,7 +20,7 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       WasmUrl: http://localhost:5103
       Cors__GuestOrigins: http://localhost:5103
-      Email__Host: ${EMAIL_HOST:-mailpit}
+      Email__Host: ${EMAIL_HOST-mailpit}
       Email__Port: ${EMAIL_PORT:-1025}
       Email__Security: ${EMAIL_SECURITY:-None}
       Email__Username: ${EMAIL_USERNAME:-}
@@ -59,6 +59,8 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       Images__Root: /data/images
       DataProtection__KeysPath: /data/keys
+      # Only whether sending is on is needed here (the notice for Admin); the API does the sending.
+      Email__Host: ${EMAIL_HOST-mailpit}
       Images__PublicBaseUrl: http://localhost:5101
     ports:
       - "127.0.0.1:5102:8080"
@@ -86,6 +88,20 @@ services:
       timeout: 5s
       retries: 6
       start_period: 10s
+    restart: unless-stopped
+
+  # Optional (profile "stripe", ./start.ps1 -WithStripeCli): forwards Stripe test-mode events to the API. The key is
+  # passed as an environment variable so that it does not show in the command line. Without a key the CLI exits.
+  hms-stripe-cli:
+    image: stripe/stripe-cli:v1.57.0
+    profiles: ["stripe"]
+    command: ["listen", "--forward-to", "http://hms-api:8080/api/payments/stripe-webhook"]
+    environment:
+      STRIPE_API_KEY: ${STRIPE_API_KEY:-}
+    depends_on:
+      - hms-api
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
   # Runs once and exits. It is the only thing that changes the database schema.
