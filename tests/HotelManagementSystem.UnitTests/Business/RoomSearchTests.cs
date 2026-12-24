@@ -176,6 +176,17 @@ public sealed class RoomSearchTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Too_many_amenities_are_refused_before_the_database_is_asked()
+    {
+        var error = await Assert.ThrowsAsync<AppException>(
+            () => Search().HandleAsync(Query(amenities: [.. Enumerable.Range(1, SearchRooms.MaxAmenities + 1)]), Token));
+
+        Assert.Contains("amenityIds", error.Errors!.Keys);
+        Assert.Empty((await Search().HandleAsync(Query(amenities: [.. Enumerable.Range(1, SearchRooms.MaxAmenities)]), Token))
+            .Rooms.Items);
+    }
+
+    [Fact]
     public async Task Rooms_come_fifty_to_a_page_and_a_page_past_the_end_is_empty()
     {
         var (hotel, type) = await BaseAsync();
@@ -193,6 +204,7 @@ public sealed class RoomSearchTests : IAsyncLifetime
         var first = await Search().HandleAsync(Query(), Token);
         var second = await Search().HandleAsync(Query(page: 2), Token);
         var third = await Search().HandleAsync(Query(page: 3), Token);
+        Assert.Empty((await Search().HandleAsync(Query(page: int.MaxValue), Token)).Rooms.Items);
 
         Assert.Equal(50, first.Rooms.Items.Count);
         Assert.Equal(55, first.Rooms.TotalCount);

@@ -19,6 +19,7 @@ namespace Business.Rooms;
 public sealed class SearchRooms(IDbContextFactory<CoreDbContext> contexts, HotelClock clock, IImageStore images)
 {
     public const int PageSize = 50;
+    public const int MaxAmenities = 50;
 
     public async Task<RoomSearchResult> HandleAsync(RoomSearch search, CancellationToken ct)
     {
@@ -29,6 +30,9 @@ public sealed class SearchRooms(IDbContextFactory<CoreDbContext> contexts, Hotel
             errors.Add("guests", "Enter a number of guests above 0.");
         if (search.MaxRate is <= 0)
             errors.Add("maxRate", "Enter a maximum rate above 0.");
+        var amenityIds = (search.AmenityIds ?? []).Distinct().ToList();
+        if (amenityIds.Count > MaxAmenities)
+            errors.Add("amenityIds", $"Choose at most {MaxAmenities} amenities.");
         if (search.CheckIn is null != search.CheckOut is null)
             errors.Add(search.CheckIn is null ? "checkIn" : "checkOut", "Enter both dates or neither.");
         else if (search.CheckIn is { } checkIn && search.CheckOut is { } checkOut && checkOut <= checkIn)
@@ -62,13 +66,13 @@ public sealed class SearchRooms(IDbContextFactory<CoreDbContext> contexts, Hotel
             rooms = rooms.Where(r => r.Occupancy >= guests);
         if (search.MaxRate is { } maxRate)
             rooms = rooms.Where(r => r.RegularRate <= maxRate);
-        // Every selected amenity must be present.
-        foreach (var amenityId in (search.AmenityIds ?? []).Distinct())
-            rooms = rooms.Where(r => r.RoomAmenities.Any(a => a.AmenityId == amenityId));
+        // Every selected amenity must be present. One condition whatever their number: anyone may call this.
+        if (amenityIds.Count > 0)
+            rooms = rooms.Where(r => r.RoomAmenities.Count(a => amenityIds.Contains(a.AmenityId)) == amenityIds.Count);
 
         var total = await rooms.CountAsync(ct);
         var page = await rooms.OrderBy(r => r.RegularRate).ThenBy(r => r.Name).ThenBy(r => r.Id)
-            .Skip((search.Page - 1) * PageSize).Take(PageSize)
+            .Skip(Paging.Skip(search.Page, PageSize)).Take(PageSize)
             .Select(r => new
             {
                 r.Id, r.Name, r.HotelId, HotelName = r.Hotel!.Name, r.Hotel.TaxPercent,

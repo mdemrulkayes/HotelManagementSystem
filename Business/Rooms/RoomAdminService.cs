@@ -54,7 +54,7 @@ public sealed class RoomAdminService(IDbContextFactory<CoreDbContext> contexts, 
         };
 
         var total = await rooms.CountAsync(ct);
-        var page = await ordered.ThenBy(r => r.Id).Skip((q.Page - 1) * PageSize).Take(PageSize)
+        var page = await ordered.ThenBy(r => r.Id).Skip(Paging.Skip(q.Page, PageSize)).Take(PageSize)
             .Select(r => new
             {
                 r.Id, r.Name, r.HotelId, HotelName = r.Hotel!.Name, TypeName = r.RoomType!.Name,
