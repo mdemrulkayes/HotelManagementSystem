@@ -621,3 +621,97 @@ input[type="file"] {
 #blazor-error-ui[style*="block"] {
     display: flex !important;
 }
+
+/* Dashboard (A1): one panel divided by rules, not three cards */
+.dashboard-filters {
+    justify-content: flex-start;
+}
+
+.dashboard-period {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-md);
+    color: var(--ink-muted);
+}
+
+.dashboard-note {
+    margin: 0 0 var(--space-3);
+    color: var(--ink-muted);
+}
+
+.figures {
+    display: grid;
+    grid-template-columns: 1fr;
+}
+
+.figure {
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--border);
+}
+
+.figure:first-child {
+    border-top: 0;
+}
+
+.figure-label,
+.figure-note {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.figure-value {
+    margin: var(--space-1) 0 var(--space-2);
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    line-height: var(--leading-xl);
+}
+
+.meter {
+    display: block;
+    height: 0.5rem;
+    min-width: 6rem;
+    margin-bottom: var(--space-2);
+    background: var(--neutral-bg);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+}
+
+.meter-fill {
+    display: block;
+    height: 100%;
+    background: var(--primary);
+}
+
+.meter-cell {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.meter-cell .meter {
+    flex: 1;
+    margin: 0;
+}
+
+.dashboard-hotels {
+    margin-top: var(--space-5);
+    border-top: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+    .figures {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .figure {
+        padding: var(--space-3) var(--space-5);
+        border-top: 0;
+        border-left: 1px solid var(--border);
+    }
+
+    .figure:first-child {
+        padding-left: 0;
+        border-left: 0;
+    }
+}

@@ -55,6 +55,10 @@
         @if (_allowed)
         {
             <ul class="nav-list">
+                @if (_admin)
+                {
+                    <li><NavLink href="" Match="NavLinkMatch.All">Dashboard</NavLink></li>
+                }
                 <li><NavLink href="hotel-rooms">Rooms</NavLink></li>
                 @* Hotels, room types and amenities are for an Admin only (requirements section 4). *@
                 @if (_admin)

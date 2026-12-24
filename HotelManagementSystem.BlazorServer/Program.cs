@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Business.Catalog;
+using Business.Dashboard;
 using Business.Images;
 using Business.Rooms;
 using HotelManagementSystem.BlazorServer.Auth;
@@ -53,6 +54,7 @@ public class Program
         services.AddHmsImages();
         services.AddCatalog();
         services.AddRooms();
+        services.AddDashboard();
 
         services.AddScoped<Notices>();
         services.AddScoped<Focus>();

@@ -211,7 +211,7 @@ public sealed class AccessTests : BunitContext
 
         var navigation = page.Find(".sidebar nav");
         string[] expected = role == AppRoles.Admin
-            ? ["hotel-rooms", "hotels", "types-and-amenities", "profile"]
+            ? ["", "hotel-rooms", "hotels", "types-and-amenities", "profile"]
             : ["hotel-rooms", "profile"];
         Assert.Equal(expected, navigation.QuerySelectorAll("a").Select(a => a.GetAttribute("href")));
         Assert.Equal("/auth/signout", navigation.QuerySelector("form")!.GetAttribute("action"));

@@ -1,0 +1,241 @@
+@page "/"
+@attribute [Authorize(Roles = AdminAccess.Roles)]
+@implements IDisposable
+@using System.Threading
+@using Business.Catalog
+@using Business.Dashboard
+@using Business.Shared
+@using Common.Contracts.Accounts
+@using Common.Contracts.Catalog
+@using Common.Contracts.Dashboard
+@using Common.Contracts.Shared
+@using Microsoft.Extensions.Logging
+@inject IDashboardService Figures
+@inject IHotelAdminService Hotels
+@inject AuthenticationStateProvider State
+@inject NavigationManager Navigation
+@inject ILogger<DashboardPage> Logger
+
+<PageTitle>Dashboard - Hotel Admin</PageTitle>
+<PageHeader Title="Dashboard" />
+
+@if (_admin)
+{
+    <form class="toolbar dashboard-filters" role="search" aria-label="Hotel and period" @onsubmit="ShowAsync" novalidate>
+        @if (!_hotelsFailed)
+        {
+            <div class="field">
+                <label class="field-label" for="dash-hotel">Hotel</label>
+                <select id="dash-hotel" @bind="_hotelId">
+                    <option value="">All</option>
+                    @foreach (var hotel in _hotels)
+                    {
+                        <option value="@hotel.Id">@hotel.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        <Field Id="dash-from" Label="From" Error="@_fromError" Context="field">
+            <input type="date" value="@_from" @onchange="e => _from = e.Value?.ToString()" @attributes="field.Attributes" />
+        </Field>
+        <Field Id="dash-to" Label="To" Error="@_toError" Context="field">
+            <input type="date" value="@_to" @onchange="e => _to = e.Value?.ToString()" @attributes="field.Attributes" />
+        </Field>
+        <Button Variant="ButtonVariant.Primary" Type="submit" Label="Show" Disabled="_busy" />
+    </form>
+
+    @if (_hotelsFailed)
+    {
+        <Banner Tone="Tone.Warning" Text="The hotel filter could not be loaded. The figures still work." />
+    }
+
+    @if (_data is { EmailEnabled: false })
+    {
+        <Banner Tone="Tone.Info" Text="Email is off. Bookings still work. Add mail settings to send messages." />
+    }
+    else if (_data is { EmailFailedCount: > 0 } failing)
+    {
+        <Banner Tone="Tone.Warning">
+            <p>@(failing.EmailFailedCount == 1 ? "1 booking email failed." : $"{failing.EmailFailedCount} booking emails failed.")
+                <a href="bookings">View bookings</a></p>
+        </Banner>
+    }
+
+    @if (_loadMessage is not null)
+    {
+        <ErrorState Message="@_loadMessage" ReferenceId="@_referenceId" OnRetry="LoadAsync" />
+    }
+    else if (_data is null)
+    {
+        <LoadingState What="the dashboard" />
+    }
+    else
+    {
+        <section class="panel dashboard" aria-labelledby="dash-period" aria-busy="@(_busy ? "true" : "false")">
+            <h2 id="dash-period" class="dashboard-period">@Day(_data.From) to @Day(_data.To)</h2>
+            @if (_data.Total.BookedRoomNights == 0)
+            {
+                <p role="status" class="dashboard-note">No bookings in this period.</p>
+            }
+            @if (_data.Total.AvailableRoomNights == 0)
+            {
+                <p role="status" class="dashboard-note">No active rooms, so occupancy is 0%.</p>
+            }
+            <div class="figures">
+                <div class="figure">
+                    <p class="figure-label" id="fig-occupancy">Occupancy</p>
+                    <p class="figure-value" aria-labelledby="fig-occupancy">@Percent(_data.Total.OccupancyPercent)</p>
+                    <Meter Percent="_data.Total.OccupancyPercent" Label="Occupancy" />
+                    <p class="figure-note">@_data.Total.BookedRoomNights of @_data.Total.AvailableRoomNights room-nights</p>
+                </div>
+                <div class="figure">
+                    <p class="figure-label" id="fig-revenue">Room revenue</p>
+                    <p class="figure-value" aria-labelledby="fig-revenue">@Money(_data.Total.Revenue)</p>
+                    <p class="figure-note">before tax</p>
+                </div>
+                <div class="figure">
+                    <p class="figure-label" id="fig-tax">Tax</p>
+                    <p class="figure-value" aria-labelledby="fig-tax">@Money(_data.Total.Tax)</p>
+                    <p class="figure-note">collected</p>
+                </div>
+            </div>
+
+            @if (_hotelId is null && _data.ByHotel.Count >= 2)
+            {
+                <table class="data-table dashboard-hotels" role="table">
+                    <caption>By hotel</caption>
+                    <thead role="rowgroup">
+                        <tr role="row">
+                            <th scope="col" role="columnheader">Hotel</th>
+                            <th scope="col" role="columnheader">Occupancy</th>
+                            <th scope="col" role="columnheader" class="num">Room-nights</th>
+                            <th scope="col" role="columnheader" class="num">Revenue</th>
+                            <th scope="col" role="columnheader" class="num">Tax</th>
+                        </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                        @foreach (var row in _data.ByHotel)
+                        {
+                            <tr role="row" @key="row.HotelId">
+                                <th scope="row" role="rowheader" data-label="Hotel">@row.HotelName</th>
+                                <td role="cell" data-label="Occupancy">
+                                    <span class="meter-cell"><Meter Percent="row.Figures.OccupancyPercent" Label="@($"{row.HotelName} occupancy")" /><span>@Percent(row.Figures.OccupancyPercent)</span></span>
+                                </td>
+                                <td role="cell" class="num" data-label="Room-nights">@row.Figures.BookedRoomNights of @row.Figures.AvailableRoomNights</td>
+                                <td role="cell" class="num nowrap" data-label="Revenue">@Money(row.Figures.Revenue)</td>
+                                <td role="cell" class="num nowrap" data-label="Tax">@Money(row.Figures.Tax)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    }
+}
+
+@code {
+    private readonly CancellationTokenSource _leaving = new();
+    private IReadOnlyList<LookupItem> _hotels = [];
+    private bool _hotelsFailed;
+    private bool _admin;
+    private bool _busy;
+    private int? _hotelId;
+    private string? _from;
+    private string? _to;
+    private string? _fromError;
+    private string? _toError;
+    private DashboardData? _data;
+    private string? _loadMessage;
+    private string? _referenceId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // A Developer may enter the site but the dashboard is not theirs: they land on the rooms.
+        var actor = await AdminAccess.ActorAsync(State);
+        if (actor is null) return;
+        if (!actor.Roles.Contains(AppRoles.Admin))
+        {
+            Navigation.NavigateTo("hotel-rooms", replace: true);
+            return;
+        }
+
+        _admin = true;
+        var (options, result) = await AdminCalls.QueryAsync(State, Logger, "loading the hotels",
+            a => Hotels.ListOptionsAsync(a, _leaving.Token), _leaving.Token);
+        if (result.Ok) _hotels = options ?? [];
+        else _hotelsFailed = true;
+
+        await LoadAsync();
+    }
+
+    private async Task ShowAsync()
+    {
+        _fromError = _toError = null;
+        if (!TryDate(_from, out _) || !TryDate(_to, out _))
+        {
+            if (!TryDate(_from, out _)) _fromError = "Choose the first day.";
+            if (!TryDate(_to, out _)) _toError = "Choose the last day.";
+            return;
+        }
+
+        if (Date(_to) < Date(_from))
+        {
+            _toError = "Choose a last day that is not before the first day.";
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _loadMessage = _referenceId = null;
+        // Skeleton on the first load only: a later one keeps the old figures in place until the new ones arrive.
+        var first = _from is null && _to is null;
+        var hotelId = _hotelId;
+        var (from, to) = first ? ((DateOnly?)null, (DateOnly?)null) : (Date(_from), Date(_to));
+        try
+        {
+            var (data, result) = await AdminCalls.QueryAsync(State, Logger, "loading the dashboard",
+                a => Figures.GetAsync(a, hotelId, from, to, _leaving.Token), _leaving.Token);
+            if (result.Ok)
+            {
+                _data = data;
+                _from = Iso(data!.From);
+                _to = Iso(data.To);
+            }
+            else if (result.Refusal is { Errors: { } errors } && errors.ContainsKey("to"))
+                _toError = errors["to"][0];
+            else if (result.Refusal is { Errors: { } more } && more.ContainsKey("from"))
+                _fromError = more["from"][0];
+            else
+            {
+                _data = null;
+                _loadMessage = result.Message;
+                _referenceId = result.ReferenceId;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static bool TryDate(string? text, out DateOnly date) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+
+    private static DateOnly Date(string? text) => DateOnly.ParseExact(text!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Day(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+    private static string Percent(decimal value) => value.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+    private static string Money(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture) + " USD";
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}
