@@ -121,7 +121,7 @@ public sealed class AdminPageTests : BunitContext
         page.Find("form").Submit();
 
         Assert.Equal("http://admin.test/RoomImages/a.png", Assert.Single(_files.Deleted));
-        Assert.Equal("http://admin.test/RoomImages/b.png", Assert.Single(_rooms.Images).RoomImageUrl);
+        Assert.Equal("http://admin.test/RoomImages/b.png", Assert.Single(_rooms.Images).LegacyUrl);
         Assert.EndsWith("/hotel-rooms", Navigation.Uri);
     }
 

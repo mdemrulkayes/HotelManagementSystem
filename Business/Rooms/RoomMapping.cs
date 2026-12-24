@@ -31,7 +31,7 @@ public static class RoomMapping
     {
         Id = image.Id,
         RoomId = image.RoomId,
-        RoomImageUrl = image.RoomImageUrl,
+        RoomImageUrl = image.LegacyUrl,
     };
 
     /// <summary>The edit form model of a room. Image addresses are set by the form itself.</summary>
@@ -51,6 +51,9 @@ public static class RoomMapping
     public static void ApplyTo(this HotelRoomRequestDTO request, HotelRoom room)
     {
         room.Name = request.Name;
+        // Temporary, until the room service of slice 3 sets it: trimmed, upper-cased, as the table column holds.
+        var normalized = (request.Name ?? "").Trim().ToUpperInvariant();
+        room.NormalizedName = normalized.Length > 200 ? normalized[..200] : normalized;
         room.Occupancy = request.Occupancy;
         room.RegularRate = request.RegularRate;
         room.Details = request.Details;

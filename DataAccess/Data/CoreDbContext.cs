@@ -18,13 +18,19 @@ namespace DataAccess.Data
             builder.ApplyConfiguration(new ApplicationUserConfiguration());
             builder.Entity<IdentityRole>().ToTable("Role");
 
-            // SQL Server default, stated so that EF does not warn. No schema change.
-            builder.Entity<HotelRoom>().Property(x => x.RegularRate).HasPrecision(18, 2);
-            builder.Entity<HotelRoom>().Property(x => x.SqrFt).HasPrecision(18, 2);
-
+            builder.ApplyConfiguration(new HotelConfiguration());
+            builder.ApplyConfiguration(new RoomTypeConfiguration());
+            builder.ApplyConfiguration(new AmenityConfiguration());
+            builder.ApplyConfiguration(new RoomAmenityConfiguration());
+            builder.ApplyConfiguration(new HotelRoomConfiguration());
+            builder.ApplyConfiguration(new HotelRoomImageConfiguration());
             builder.ApplyConfiguration(new UpgradeRunConfiguration());
         }
 
+        public DbSet<Hotel> Hotels { get; set; } = null!;
+        public DbSet<RoomType> RoomTypes { get; set; } = null!;
+        public DbSet<Amenity> Amenities { get; set; } = null!;
+        public DbSet<RoomAmenity> RoomAmenities { get; set; } = null!;
         public DbSet<HotelRoom> HotelRooms { get; set; } = null!;
         public DbSet<HotelRoomImage> HotelRoomImages { get; set; } = null!;
         public DbSet<RoomOrderDetails> RoomOrderDetails { get; set; } = null!;

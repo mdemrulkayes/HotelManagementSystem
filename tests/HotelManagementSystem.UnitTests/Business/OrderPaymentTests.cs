@@ -186,7 +186,12 @@ public sealed class OrderPaymentTests
             var shop = new Shop { Database = await SqlDatabase.CreateAsync() };
             await using (var db = shop.Database.Context())
             {
-                var room = new HotelRoom { Name = "Blue", Details = "d", Occupancy = 2, RegularRate = 100, SqrFt = 1 };
+                var room = new HotelRoom
+                {
+                    Name = "Blue", NormalizedName = "BLUE", Details = "d", Occupancy = 2, RegularRate = 100, SqrFt = 1,
+                    Hotel = new Hotel { Name = "H", NormalizedName = "H" },
+                    RoomType = new RoomType { Name = "Standard", NormalizedName = "STANDARD" },
+                };
                 db.HotelRooms.Add(room);
                 await db.SaveChangesAsync(Token);
                 shop._roomId = room.Id;

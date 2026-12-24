@@ -16,7 +16,7 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223020209_ProviderIdentity";
+    public override string LastMigrationId => "20261224065618_Catalogue";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,32 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+        modelBuilder.Entity("DataAccess.Data.Amenity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NormalizedName")
+                    .IsUnique();
+
+                b.ToTable("Amenities");
+            });
 
         modelBuilder.Entity("DataAccess.Data.ApplicationUser", b =>
             {
@@ -101,6 +127,67 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Users");
             });
 
+        modelBuilder.Entity("DataAccess.Data.Hotel", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<int>("CancellationWindowDays")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasDefaultValue(2);
+
+                b.Property<bool>("IsActive")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bit")
+                    .HasDefaultValue(true);
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<decimal>("TaxPercent")
+                    .HasPrecision(5, 2)
+                    .HasColumnType("decimal(5,2)");
+
+                b.Property<string>("TimeZoneId")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NormalizedName")
+                    .IsUnique();
+
+                b.ToTable("Hotels", t =>
+                    {
+                        t.HasCheckConstraint("CK_Hotels_CancellationWindowDays", "[CancellationWindowDays] BETWEEN 0 AND 365");
+
+                        t.HasCheckConstraint("CK_Hotels_TaxPercent", "[TaxPercent] BETWEEN 0 AND 100");
+                    });
+            });
+
         modelBuilder.Entity("DataAccess.Data.HotelRoom", b =>
             {
                 var id = b.Property<int>("Id")
@@ -125,6 +212,9 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("nvarchar(max)");
 
+                b.Property<int>("HotelId")
+                    .HasColumnType("int");
+
                 b.Property<bool>("IsActive")
                     .HasColumnType("bit");
 
@@ -138,12 +228,26 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("nvarchar(max)");
 
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasMaxLength(230)
+                    .HasColumnType("nvarchar(230)");
+
                 b.Property<int>("Occupancy")
                     .HasColumnType("int");
 
                 b.Property<decimal>("RegularRate")
                     .HasPrecision(18, 2)
                     .HasColumnType("decimal(18,2)");
+
+                b.Property<int>("RoomTypeId")
+                    .HasColumnType("int");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
 
                 b.Property<decimal>("SqrFt")
                     .HasPrecision(18, 2)
@@ -157,6 +261,12 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("RoomTypeId");
+
+                b.HasIndex("HotelId", "NormalizedName")
+                    .IsUnique()
+                    .HasFilter("[IsDeleted] = 0");
+
                 b.ToTable("HotelRooms");
             });
 
@@ -168,17 +278,39 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
 
                 SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
+                b.Property<string>("FileName")
+                    .HasMaxLength(260)
+                    .HasColumnType("nvarchar(260)");
+
+                b.Property<string>("LegacyUrl")
+                    .HasColumnType("nvarchar(max)");
+
                 b.Property<int>("RoomId")
                     .HasColumnType("int");
 
-                b.Property<string>("RoomImageUrl")
-                    .HasColumnType("nvarchar(max)");
+                b.Property<int>("SortOrder")
+                    .HasColumnType("int");
 
                 b.HasKey("Id");
 
                 b.HasIndex("RoomId");
 
                 b.ToTable("HotelRoomImages");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.RoomAmenity", b =>
+            {
+                b.Property<int>("RoomId")
+                    .HasColumnType("int");
+
+                b.Property<int>("AmenityId")
+                    .HasColumnType("int");
+
+                b.HasKey("RoomId", "AmenityId");
+
+                b.HasIndex("AmenityId");
+
+                b.ToTable("RoomAmenities");
             });
 
         modelBuilder.Entity("DataAccess.Data.RoomOrderDetails", b =>
@@ -225,6 +357,32 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("RoomId");
 
                 b.ToTable("RoomOrderDetails");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.RoomType", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NormalizedName")
+                    .IsUnique();
+
+                b.ToTable("RoomTypes");
             });
 
         modelBuilder.Entity("DataAccess.Data.UpgradeRun", b =>
@@ -378,6 +536,25 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("AspNetUserTokens");
             });
 
+        modelBuilder.Entity("DataAccess.Data.HotelRoom", b =>
+            {
+                b.HasOne("DataAccess.Data.Hotel", "Hotel")
+                    .WithMany("Rooms")
+                    .HasForeignKey("HotelId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("DataAccess.Data.RoomType", "RoomType")
+                    .WithMany("Rooms")
+                    .HasForeignKey("RoomTypeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Hotel");
+
+                b.Navigation("RoomType");
+            });
+
         modelBuilder.Entity("DataAccess.Data.HotelRoomImage", b =>
             {
                 b.HasOne("DataAccess.Data.HotelRoom", "HotelRoom")
@@ -387,6 +564,25 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("HotelRoom");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.RoomAmenity", b =>
+            {
+                b.HasOne("DataAccess.Data.Amenity", "Amenity")
+                    .WithMany("RoomAmenities")
+                    .HasForeignKey("AmenityId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("DataAccess.Data.HotelRoom", "Room")
+                    .WithMany("RoomAmenities")
+                    .HasForeignKey("RoomId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Amenity");
+
+                b.Navigation("Room");
             });
 
         modelBuilder.Entity("DataAccess.Data.RoomOrderDetails", b =>
@@ -451,9 +647,26 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("DataAccess.Data.Amenity", b =>
+            {
+                b.Navigation("RoomAmenities");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.Hotel", b =>
+            {
+                b.Navigation("Rooms");
+            });
+
         modelBuilder.Entity("DataAccess.Data.HotelRoom", b =>
             {
                 b.Navigation("HotelRoomImages");
+
+                b.Navigation("RoomAmenities");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.RoomType", b =>
+            {
+                b.Navigation("Rooms");
             });
 #pragma warning restore 612, 618
     }

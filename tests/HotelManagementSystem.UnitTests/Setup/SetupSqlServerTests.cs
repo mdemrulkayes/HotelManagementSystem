@@ -78,7 +78,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
 
         Assert.Equal(applied, await db.Database.GetAppliedMigrationsAsync(Token));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Token));
-        Assert.Equal("identity", (await db.UpgradeRuns.SingleAsync(Token)).Step);
+        Assert.Equal(["catalogue", "identity"], await StepsAsync(db));
         Assert.Contains("No account held the old Admin or Developer role.", await ReportAsync());
     }
 
@@ -92,7 +92,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
 
         Assert.Equal(SetupExitCode.BackupRequired, await SetupHost.RunAsync(refused));
         await using var db = Context();
-        Assert.Equal(2, (await db.Database.GetPendingMigrationsAsync(Token)).Count());
+        Assert.Equal(3, (await db.Database.GetPendingMigrationsAsync(Token)).Count());
         Assert.Contains("BACKUP DATABASE", log.Text);
 
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(confirmed));
@@ -116,7 +116,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(1, done.Runs);
         Assert.Equal(2, skipped.Runs);
         await using var db = Context();
-        Assert.Equal(["done", "identity"], await StepsAsync(db));
+        Assert.Equal(["catalogue", "done", "identity"], await StepsAsync(db));
         Assert.Contains("- a line", await File.ReadAllTextAsync(Path.Combine(_reports, "upgrade-report.md"), Token));
     }
 
@@ -130,13 +130,13 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(SetupExitCode.Failed, await SetupHost.RunAsync(services));
         Assert.Contains("upgrade step 'failing'", log.Text);
         await using var db = Context();
-        Assert.Equal(["first", "identity"], await StepsAsync(db));
-        Assert.Empty(await db.HotelRooms.ToListAsync(Token));
+        Assert.Equal(["catalogue", "first", "identity"], await StepsAsync(db));
+        Assert.Empty(await db.Amenities.ToListAsync(Token));
 
         failing.Fail = false;
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
-        Assert.Equal(["failing", "first", "identity"], await StepsAsync(db));
-        Assert.Single(await db.HotelRooms.ToListAsync(Token));
+        Assert.Equal(["catalogue", "failing", "first", "identity"], await StepsAsync(db));
+        Assert.Single(await db.Amenities.ToListAsync(Token));
     }
 
     [Fact]
@@ -151,10 +151,17 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         var upgraded = await SnapshotAsync();
         foreach (var table in before.Keys.Where(table => table != "__EFMigrationsHistory"))
         {
-            // Every row and value stays; only the two secrets are gone.
+            // Every row and value stays; only the two secrets are gone, and the catalogue columns are new.
             var expected = before[table].Select(row => row
-                .Where(value => table != "Users" || value.Key is not ("PasswordHash" or "RefreshToken")));
-            Assert.Equal(expected, upgraded[table]);
+                .Where(value => table != "Users" || value.Key is not ("PasswordHash" or "RefreshToken"))
+                .Select(value => table == "HotelRoomImages" && value.Key == "RoomImageUrl"
+                    ? new KeyValuePair<string, object>("LegacyUrl", value.Value)
+                    : value)
+                .OrderBy(value => value.Key, StringComparer.Ordinal));
+            var actual = upgraded[table].Select(row => row
+                .Where(value => !(table == "HotelRooms" && value.Key is "HotelId" or "RoomTypeId" or "NormalizedName" or "RowVersion")
+                    && !(table == "HotelRoomImages" && value.Key is "FileName" or "SortOrder")));
+            Assert.Equal(expected, actual);
         }
 
         Assert.Equal((12, 7, 16, 6), (upgraded["Users"].Count, upgraded["HotelRooms"].Count,
@@ -168,7 +175,8 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Contains("- admin@example.test: Admin\n", report);
         Assert.Contains("- dev@example.test: Developer\n", report);
         Assert.Contains("- selfmade@example.test: Admin (email not confirmed)\n", report);
-        Assert.Equal(3, Regex.Count(report, "^- ", RegexOptions.Multiline));
+        var identity = report.Split("\n## ").Single(section => section.StartsWith("identity", StringComparison.Ordinal));
+        Assert.Equal(3, Regex.Count(identity, "^- ", RegexOptions.Multiline));
 
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
         Assert.Equal(upgraded, await SnapshotAsync());
@@ -192,7 +200,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
         await using var db = Context();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Token));
-        Assert.Equal(["identity"], await StepsAsync(db));
+        Assert.Equal(["catalogue", "identity"], await StepsAsync(db));
     }
 
     [Fact]
@@ -214,7 +222,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         await ExecuteAsync("DROP TRIGGER dbo.Blocker");
         // Nothing is pending any more, so no backup confirmation is asked.
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(services));
-        Assert.Equal(["identity"], await StepsAsync(db));
+        Assert.Equal(["catalogue", "identity"], await StepsAsync(db));
         Assert.Contains("admin@example.test", await ReportAsync());
         Assert.DoesNotContain("admin@example.test", log.Text);
     }
@@ -285,7 +293,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
         return snapshot;
     }
 
-    /// <summary>Adds a room, then optionally fails, to show what the transaction keeps.</summary>
+    /// <summary>Adds an amenity, then optionally fails, to show what the transaction keeps.</summary>
     private sealed class Step(string name, string? report, bool fail = false) : IUpgradeStep
     {
         public string Name => name;
@@ -297,7 +305,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
             Runs++;
             if (name == "failing")
             {
-                db.HotelRooms.Add(new HotelRoom { Name = "From step", Details = "d" });
+                db.Amenities.Add(new Amenity { Name = "From step", NormalizedName = "FROM STEP" });
                 await db.SaveChangesAsync(cancellationToken);
             }
 

@@ -30,6 +30,16 @@ Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check
 | 2.6 Realm, Google, provider guide | Done. Lead: diff read, Google button live, compose valid, no leaks in tracked files. Engineer: realm script run twice, tokens and brokered sign-in checked. Open: `start.ps1` end to end, browser tests, real Google sign-in | |
 | 2.7 Tests, security review, hands-on test | Tests and review done. Lead: 297 of 297 unit, 154 of 154 integration, 17 of 17 browser tests on the running stack; `start.ps1` run three times. Review: 3 medium and 3 low, all fixed. Open: hands-on test with a paid Stripe checkout; real Google sign-in by the user | |
 
+## Slice 3 tasks
+
+| Task | State | Files being edited |
+|---|---|---|
+| 3.1 Catalogue schema, upgrade step, demo data | Done. Lead: migration read, 311 of 311 unit tests with SQL Server, 154 integration tests incl. the upgrade test | |
+| 3.2 Services and use cases, with 3.3 image files | Running (`backend-engineer-api`) | `Common/**`, `Business/**`, `Api/**` |
+| 3.4 guest pages; 3.5 admin pages; 3.6 volumes; 3.7 tests | Waiting for 3.2 | |
+
+Also running: `qa-functional`, hands-on test of slice 2 on the running stack; edits only `test-plan.md`.
+
 ## Open findings
 
 1. Medium, slice 3: saving a room, its photo rows and new photos are separate commits, so a failure halfway loses photo rows or blocks a retry. Task 3.2 must save them in one transaction.
@@ -47,6 +57,8 @@ Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check
 13. (Checked) An attacker who registers a victim's address first keeps no access after the victim signs in through Google: Keycloak demands proof by mail and a new password (`KeycloakTests`).
 14. Low, slices 3 and 4: `GET api/hotelrooms/{id}` not found still answers in the old shape; `RoomOrderDTO` requires a name and email the server ignores. Both are replaced there.
 15. A changed `HMS_DEMO_*_PASSWORD` does not reach an existing realm: the script never changes passwords. Set it in the Keycloak console.
+16. Fixed, uncommitted until the browser test ran: a sign-in over another person's live admin session kept the session key (`BlazorServer/Auth/SignInSession.cs`). 300 of 300 unit tests; the new test in `AdminJourneys` needs the redeployed stack, which waits for the hands-on test.
+17. The hms dev database holds a hand-made room "Garden Double", so `demo-seed` will not run there. Recreate that database (test data only) when slice 3 is deployed, to see the demo hotels.
 
 ## Next
 

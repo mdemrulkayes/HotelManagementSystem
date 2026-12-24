@@ -206,6 +206,6 @@ public class CreateEditBase : OwningComponentBase
     private async Task AddImagesAsync(int roomId)
     {
         foreach (var url in Photos)
-            await _images.CreateHotelRoomImage(new HotelRoomImage { RoomId = roomId, RoomImageUrl = url });
+            await _images.CreateHotelRoomImage(new HotelRoomImage { RoomId = roomId, LegacyUrl = url });
     }
 }

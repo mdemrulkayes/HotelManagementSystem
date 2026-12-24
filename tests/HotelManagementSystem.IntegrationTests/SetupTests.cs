@@ -72,8 +72,13 @@ public sealed class SetupTests(SqlServerFixture server)
         // The migration history is the one table that is meant to gain a row.
         var oldTables = (await Database.TablesAsync(database))
             .Select(t => t["name=".Length..]).Where(t => t != "__EFMigrationsHistory").ToList();
-        var dropped = new[] { "Users.PasswordHash", "Users.RefreshToken" };
-        var oldRows = await Database.RowsAsync(database, oldTables, dropped);
+        // Dropped by slice 2, added by slice 3: everything else must keep its value.
+        var changed = new[]
+        {
+            "Users.PasswordHash", "Users.RefreshToken", "HotelRooms.HotelId", "HotelRooms.RoomTypeId",
+            "HotelRooms.NormalizedName", "HotelRooms.RowVersion", "HotelRoomImages.FileName", "HotelRoomImages.SortOrder",
+        };
+        var oldRows = await Database.RowsAsync(database, oldTables, changed);
         // The old passwords really were there to be dropped.
         Assert.Contains(oldSchema, line => line.Contains("column Users.PasswordHash "));
         Assert.Contains(oldSchema, line => line.Contains("column Users.RefreshToken "));
@@ -84,34 +89,55 @@ public sealed class SetupTests(SqlServerFixture server)
         var upgrade = await ApiProcess.SetupAsync(database, ("Upgrade:BackupConfirmed", "true"));
 
         Assert.True(upgrade.ExitCode == 0, upgrade.Output);
-        Assert.Equal(oldRows, await Database.RowsAsync(database, oldTables, dropped));
-        // Slice 2 drops the password and refresh token columns (ID-07), slice 1 added UpgradeRuns, and nothing else
-        // changes (architecture 3.2). Later slices will change this.
+        Assert.Equal(oldRows, await KeptRowsAsync());
+        // Slice 2 drops the password and refresh token columns (ID-07), slice 1 added UpgradeRuns, slice 3 renames the
+        // photo address and adds the catalogue, and nothing else changes (architecture 3.2). Later slices will change this.
         var newSchema = await Database.SchemaAsync(database);
         var removed = oldSchema.Except(newSchema).Order().ToList();
-        Assert.Equal(2, removed.Count);
-        Assert.Contains("column Users.PasswordHash ", removed[0]);
-        Assert.Contains("column Users.RefreshToken ", removed[1]);
-        Assert.All(newSchema.Except(oldSchema), line => Assert.Contains("UpgradeRuns", line));
+        Assert.Equal(3, removed.Count);
+        Assert.Contains("column HotelRoomImages.RoomImageUrl ", removed[0]);
+        Assert.Contains("column Users.PasswordHash ", removed[1]);
+        Assert.Contains("column Users.RefreshToken ", removed[2]);
+        Assert.All(newSchema.Except(oldSchema), line => Assert.Matches(
+            "^=(column|index|fk) (UpgradeRuns|Hotels|RoomTypes|Amenities|RoomAmenities)\\."
+            + "|^=column HotelRooms\\.(HotelId|RoomTypeId|NormalizedName|RowVersion) "
+            + "|^=column HotelRoomImages\\.(LegacyUrl|FileName|SortOrder) "
+            + "|^=index HotelRooms\\.IX_HotelRooms_(HotelId_NormalizedName|RoomTypeId) "
+            + "|^=fk HotelRooms\\.FK_HotelRooms_(Hotels_HotelId|RoomTypes_RoomTypeId) ", line));
         // DM-5: the identity step ran once and listed the accounts that held a staff role.
         var runs = await Database.RowsAsync(database, ["UpgradeRuns"]);
-        var run = Assert.Single(runs["UpgradeRuns"]);
-        Assert.Contains("Step=identity", run);
+        Assert.Equal(2, runs["UpgradeRuns"].Count);
+        Assert.Single(runs["UpgradeRuns"], line => line.Contains("Step=catalogue"));
+        var run = Assert.Single(runs["UpgradeRuns"], line => line.Contains("Step=identity"));
         Assert.Contains("admin@example.test: Admin", run);
         Assert.Contains("dev@example.test: Developer", run);
         await using var db = Context(database);
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Token));
         // The current model can read the old data.
         Assert.Equal(12, await db.Users.CountAsync(Token));
-        Assert.Equal(7, (await db.HotelRooms.Include(r => r.HotelRoomImages).ToListAsync(Token)).Count);
+        var rooms = await db.HotelRooms.Include(r => r.HotelRoomImages).Include(r => r.Hotel).Include(r => r.RoomType)
+            .ToListAsync(Token);
+        Assert.Equal(7, rooms.Count);
+        // DM-8: every room, deleted ones too, belongs to the one default hotel and type.
+        Assert.All(rooms, r => Assert.Equal(("Default hotel", "Standard"), (r.Hotel!.Name, r.RoomType!.Name)));
+        Assert.Equal(1, await db.Hotels.CountAsync(Token));
         Assert.Equal(16, (await db.RoomOrderDetails.ToListAsync(Token)).Count);
 
         var again = await ApiProcess.SetupAsync(database);
 
         Assert.True(again.ExitCode == 0, again.Output);
         Assert.Equal(newSchema, await Database.SchemaAsync(database));
-        Assert.Equal(oldRows, await Database.RowsAsync(database, oldTables, dropped));
+        Assert.Equal(oldRows, await KeptRowsAsync());
         Assert.Equal(runs, await Database.RowsAsync(database, ["UpgradeRuns"]));
+
+        // The old tables as before the upgrade, with the renamed photo address under its old name.
+        async Task<Dictionary<string, List<string>>> KeptRowsAsync()
+        {
+            var rows = await Database.RowsAsync(database, oldTables, changed);
+            rows["HotelRoomImages"] = rows["HotelRoomImages"].Select(line => line.Replace("LegacyUrl=", "RoomImageUrl="))
+                .ToList();
+            return rows;
+        }
     }
 
     [Fact]

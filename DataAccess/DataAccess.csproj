@@ -11,6 +11,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Demo illustrations made for this repository; the demo-seed step writes them to the images folder. -->
+    <EmbeddedResource Include="Setup\DemoImages\*.png" LogicalName="DataAccess.DemoImages.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Common\Common.csproj" />
   </ItemGroup>
 

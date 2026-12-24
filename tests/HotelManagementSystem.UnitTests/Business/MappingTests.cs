@@ -24,7 +24,7 @@ public sealed class MappingTests
         CreatedDate = Day,
         UpdatedBy = "u2",
         UpdatedDate = Day.AddDays(1),
-        HotelRoomImages = [new HotelRoomImage { Id = 3, RoomId = 7, RoomImageUrl = "http://x/a.jpg" }],
+        HotelRoomImages = [new HotelRoomImage { Id = 3, RoomId = 7, LegacyUrl = "http://x/a.jpg" }],
     };
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class MappingTests
         // The form cannot release a booked room.
         Assert.Equal((false, true), (room.IsActive, room.IsBooked));
         Assert.Equal(("u1", Day), (room.CreatedBy, room.CreatedDate));
-        Assert.Equal("http://x/a.jpg", Assert.Single(room.HotelRoomImages).RoomImageUrl);
+        Assert.Equal("http://x/a.jpg", Assert.Single(room.HotelRoomImages).LegacyUrl);
     }
 
     [Fact]

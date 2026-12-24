@@ -24,6 +24,20 @@ namespace Business.Persistence
         {
             var room = new HotelRoom();
             hotelRoom.ApplyTo(room);
+            // Temporary until the room service of slice 3: every room of the old screens goes to the first hotel
+            // and type, created when absent.
+            var hotel = await _context.Hotels.OrderBy(h => h.Id).FirstOrDefaultAsync()
+                ?? _context.Hotels.Add(new Hotel
+                {
+                    Name = Hotel.DefaultName, NormalizedName = Hotel.DefaultName.ToUpperInvariant(),
+                }).Entity;
+            var type = await _context.RoomTypes.OrderBy(t => t.Id).FirstOrDefaultAsync()
+                ?? _context.RoomTypes.Add(new RoomType
+                {
+                    Name = RoomType.DefaultName, NormalizedName = RoomType.DefaultName.ToUpperInvariant(),
+                }).Entity;
+            room.Hotel = hotel;
+            room.RoomType = type;
             room.CreatedBy = hotelRoom.UserId;
             room.CreatedDate = DateTime.UtcNow;
             var addedHotelRoom = await _context.HotelRooms.AddAsync(room);
