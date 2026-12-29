@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Business.Emails;
 using Business.Shared;
 using DataAccess.Data;
 using Microsoft.EntityFrameworkCore;
@@ -140,7 +141,7 @@ public sealed class ProcessSession(
         // Step 8: payment references, history (written by the rules) and the confirmation email, in one save.
         RecordPayment(booking, session, now);
         if (outcome == ProcessOutcome.Confirmed)
-            QueueConfirmationEmail(db, booking, now);
+            await EmailOutbox.QueueOnceAsync(db, booking, EmailKind.Confirmation, now, ct);
         await db.SaveChangesAsync(ct);
         return outcome;
     }
@@ -173,13 +174,5 @@ public sealed class ProcessSession(
         booking.StripeSessionId ??= session.Id;
         if (session.PaymentIntentId is { Length: > 0 and <= Booking.PaymentIntentIdMaxLength } intent)
             booking.PaymentIntentId ??= intent;
-    }
-
-    /// <summary>
-    /// CONFIRMATION EMAIL (architecture 6.4 step 8, 6.7): slice 5 writes the <c>EmailMessages</c> row of kind Confirmation
-    /// here, in the confirming transaction. The table does not exist yet, so nothing is written.
-    /// </summary>
-    private static void QueueConfirmationEmail(CoreDbContext db, Booking booking, DateTime now)
-    {
     }
 }
