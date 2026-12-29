@@ -1,4 +1,5 @@
 using System.Globalization;
+using HotelManagementSystem.Components;
 
 namespace HotelManagementSystem.BlazorWasm.Helpers;
 
@@ -21,13 +22,18 @@ public sealed class StayForm
 
     public StayForm Clone() => new() { CheckIn = CheckIn, CheckOut = CheckOut, Guests = Guests, HotelId = HotelId };
 
-    /// <summary>Messages by field name (checkIn, checkOut, guests) for what cannot be sent. Whether a date is allowed is the server's call.</summary>
-    public IReadOnlyDictionary<string, string> Validate()
+    /// <summary>
+    /// Messages by field name (checkIn, checkOut, guests) for what cannot be sent. <paramref name="today"/> is the
+    /// hotel's, when known; the server still has the last word on dates.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Validate(DateOnly? today = null)
     {
         var errors = new Dictionary<string, string>();
         if (CheckIn is null) errors["checkIn"] = "Choose a check-in date.";
+        else if (CheckIn < today) errors["checkIn"] = "Check-in cannot be in the past.";
         if (CheckOut is null) errors["checkOut"] = "Choose a check-out date.";
         else if (CheckIn is not null && Nights < 1) errors["checkOut"] = "Choose a date after check-in.";
+        else if (Nights > DateRange.MaxNights) errors["checkOut"] = $"A stay can be at most {DateRange.MaxNights} nights.";
         if (GuestCount is null) errors["guests"] = "Enter a whole number of guests, 1 or more.";
         return errors;
     }

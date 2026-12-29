@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject GuestAccount Account
 @inject NavigationManager Navigation
+@inject SignInService SignInFlow
 @using System.Reflection
 
 @* Shows a page marked [Authorize] only to a signed-in person with an account and one of its roles. *@
@@ -13,7 +14,13 @@ else
 {
     <CascadingValue Name="AccountGate" Value="true" IsFixed="true">
         <LayoutView Layout="typeof(MainLayout)">
-            @if (Account.SessionEnded)
+            @if (!SignInFlow.IsAvailable)
+            {
+                @* The API did not answer at start, so who this is cannot be known. Only a full load asks again. *@
+                <h1>Your account</h1>
+                <ErrorState Message="@ApiClient.UnreachableText" OnRetry="Reload" />
+            }
+            else if (Account.SessionEnded)
             {
                 <h1 class="visually-hidden">Session ended</h1>
             }
@@ -71,9 +78,11 @@ else
     protected override void OnAfterRender(bool firstRender)
     {
         // A visitor is sent to sign in and comes back here. After a session ends the banner offers it instead.
-        if (_required is not null && !Account.IsSignedIn && !Account.SessionEnded)
+        if (_required is not null && SignInFlow.IsAvailable && !Account.IsSignedIn && !Account.SessionEnded)
             Navigation.NavigateTo(ReturnUrl.SignIn(Navigation), replace: true);
     }
+
+    private void Reload() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
 
     private void OnAccountChanged() => InvokeAsync(StateHasChanged);
 

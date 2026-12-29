@@ -38,7 +38,7 @@
         else if (_error is not null)
         {
             <ErrorState Title="@(_error.Status == HttpStatusCode.BadRequest ? "Check your search" : null)"
-                        Message="@_error.Message" ReferenceId="@_error.ReferenceId"
+                        Message="@_error.Message" ReferenceId="@(_error.Status == HttpStatusCode.BadRequest ? null : _error.ReferenceId)"
                         OnRetry="@(_error.Status == HttpStatusCode.BadRequest ? default : EventCallback.Factory.Create(this, SearchAsync))" />
         }
         else if (_result is null)
@@ -113,7 +113,7 @@
                             <p class="room-total">@Display.Money(room.Total, room.Currency)</p>
                             <p>@Display.Count(room.Nights, "night"), incl. tax</p>
                             <p class="room-rate">@Display.Money(room.NightlyRate, room.Currency) a night</p>
-                            <a class="btn btn-primary" href="@_stay.Link($"rooms/{room.RoomId}", extra: FilterQuery())">
+                            <a class="btn btn-primary" href="@_stay.Link($"rooms/{room.RoomId}", withHotel: true, extra: FilterQuery())">
                                 @(Account.IsSignedIn ? "View room" : "Sign in to view and book")<span class="visually-hidden">: @room.Name</span>
                             </a>
                         </div>
