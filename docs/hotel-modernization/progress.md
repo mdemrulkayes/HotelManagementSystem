@@ -1,8 +1,8 @@
 # Progress
 
-Updated: 2026-12-24. Kept by the lead. Read this first when resuming; then check `git status`, build and test.
+Updated: 2026-12-29. Kept by the lead. Read this first when resuming; then check `git status`, build and test.
 
-**Now: slice 2 is done except the real Google sign-in by the user. Slice 3 is being built.** Work moved to another computer on 2026-12-24: Infrastructure is at `C:\Users\cefalo\source\repos\Infrastructure` there, and the database and realm are a fresh installation. The user filled its `.env`, including Stripe test and Google keys.
+**Now: all coding of slices 1 to 6 is merged (commit d49584b) and deployed locally. Phase: test, code frozen.** Lead: 1079 of 1079 unit tests with SQL Server and Mailpit, 321 of 321 integration tests. Browser tests not yet run on this version. Work moved to another computer on 2026-12-24: Infrastructure is at `C:\Users\cefalo\source\repos\Infrastructure` there, and the database and realm are a fresh installation. The user filled its `.env`, including Stripe test and Google keys.
 
 ## Slice 1 tasks
 
@@ -53,29 +53,11 @@ Slice 4 also deletes the old room code that only the old checkout still uses: `a
 
 The running stack is slice 3.
 
-## Interrupted on 2026-12-24 (usage limit)
+## Slices 4 to 6
 
-All agents were stopped; "Running" below means interrupted. The unfinished files are committed as "WIP: interrupted work, not verified" on the local branches `wip/guest` (5.4), `wip/mail` (emails), `wip/rev` (reviews), `wip/pay` (refunds) and `wip/clean` (old code removal, integration tests). To resume: read each branch's last commit, finish the task, verify, then merge. `wip/life` (4.2, 5.2, 5.5, tables) passed 789 of 790 unit tests; the one failure, a menu expectation, is fixed in `wip/clean`. Worktrees are in the session scratchpad; if it is gone, run `git worktree prune` and create them again from the branches. `scratchpad/heavy.ps1` only runs one full test suite at a time (named mutex); write it again if needed.
+All tasks are coded and merged, including 4.3, 4.4, 5.1 to 5.6, 6.1 to 6.4 and 6.6. The old checkout and room code is deleted. The `wip/*` branches are merged or superseded (`wip/snap42` and the old `wip/guest` were never to be merged as they are). Emails live in `Business/Shared/Emails`, because Bookings and Payments both use them. Remaining: tests 4.6, 5.7 and 6.7, 6.5 fixes after the scan.
 
-## Slices 5 and 6, started early
-
-User decision (2026-12-24): develop slices 4 to 6 in parallel with more agents, then test (see Next). At most 6 agents at once and one full test run at a time, because memory runs out. Every agent works in its own worktree `wt-<name>` in the session scratchpad, on branch `wip/<name>`; the lead merges them one at a time after a build and tests.
-
-| Task | State | Files being edited |
-|---|---|---|
-| 5.1 `Emails` and 6.1 `Reviews` schema | Coded, committed on `wip/db`, migrations read by the lead; merged in `wt-merge`, tests running | |
-| Dashboard part of 6.2 and page A1 of 6.4 | Merged. Lead: service read, 592 of 592 unit tests with SQL Server on the merged code. To do with 5.3: count failed emails (now always 0), check the link to the bookings page | |
-| 4.5 and 5.6 settings, 6.6 README | Merged. Lead: diff read, compose and script syntax valid. Not run yet: Stripe CLI, `start.ps1` with the new options, README backup and restore commands; check them in the slice 4 hands-on test | |
-| 4.3 Stripe gateway, payment use cases, webhook, hold worker | Coded, committed on `wip/pay` (rebased on `wip/life`). Lead: confirmation, release and gateway code read; session parameters accepted by real Stripe test mode | |
-| 5.2 and 5.5 cancellation, my bookings, admin bookings | Coded, committed on `wip/life`, services read by the lead. Merge after 4.2. To check then: 3 unit tests that failed only because of the 4.2 snapshot. Still open: emails in `CancelBooking.WriteCancellationEmail`, email state and filter in A6, styles for `.review-row` and `.hint` | |
-| 4.4 guest booking pages | Coded, committed on `wip/guest`, booking page read by the lead. Merge after 4.2 and 5.2. Browser tests that use the old checkout (`GuestJourneys.M2_03`) must be rewritten | |
-| Remove the old checkout and room code, update integration and browser tests | Running (`backend-engineer-api`, `wt-clean`, from `wip/pay` + guest pages) | old code, `IntegrationTests/**`, `EndToEndTests/**` |
-| How to merge | `wip/life` holds 4.2 + 5.2 + 5.5 + the tables. `wip/pay`, `wip/mail` and `wip/rev` start from it. `wip/guest` still starts from `wip/snap42`: `git rebase --onto <target> wip/snap42 wip/guest`. Never merge `wip/snap42`. Target for all: `wip/clean`. At the end add the email call in `ProcessSession.QueueConfirmationEmail` | |
-| 5.3 emails: outbox, sender, worker, email state in A6 and dashboard | Running (`wt-mail`, from `wip/life`) | `Business/Emails`, `Api/Infrastructure/{Email,Workers}`, small parts of A6 and dashboard |
-| 5.3 refunds: `ProcessRefund`, worker, refund notices | Running (same engineer, `wt-pay`) | `Business/Payments`, `Api/Infrastructure/Payments`, `Api/Workers` |
-| 6.2 and 6.4 reviews: services, API, admin page A7 | Running (`wt-rev`, from `wip/life`) | `Business/Reviews`, `Common/Contracts/Reviews`, admin `Pages/Reviews` |
-| 6.3 reviews in the guest site | After 5.4 and the reviews API, same engineer (`wt-guest`) | |
-| 5.4 My bookings page | Running (same engineer, `wt-guest`) | `BlazorWasm/**`, `UnitTests/Guest` |
+Test phase, 3 testers: (1) guest site by hand, (2) admin site, roles, 360 px, keyboard by hand, (3) automated races, webhook, permission and browser tests.
 
 ## Open findings
 
@@ -97,13 +79,16 @@ User decision (2026-12-24): develop slices 4 to 6 in parallel with more agents, 
 16. (Done) A sign-in over another person's live admin session kept the session key. Fixed; the browser test replays the old key and failed before the fix.
 17. (Done) The dev database was recreated for slice 3. Backup of the slice 2 test data: `hms-dev-slice2-20261224.bak` in the SQL Server data folder; it can be deleted.
 18. Low, from the hands-on test: reloading the success page says "Booking not found" (slice 4 replaces the page); after registration through the mailed link the person lands on the home page; the Swagger sign-in dialog lists every realm scope (fix with 3.7); "Go home" is circular for a signed-in non-admin on the admin site (task 3.5).
-19. Medium, **blocks deploying slice 4**: since task 4.1 the old checkout (`CreateOrder`, `VerifyOrderPayment`) confirms without the room lock, an overlap test or a check that the booking is still Pending, and the old room page never shows a room as booked. Not fixed, because slice 4 deletes this code. Do not run `start.ps1` or push from a commit that still has `VerifyOrderPayment.cs`. Its replacement `ProcessSession` must have tests for a confirmation from every other status and for an overlap.
+19. (Done, the old checkout is deleted) Medium, blocked deploying slice 4: since task 4.1 the old checkout (`CreateOrder`, `VerifyOrderPayment`) confirms without the room lock, an overlap test or a check that the booking is still Pending, and the old room page never shows a room as booked. Not fixed, because slice 4 deletes this code. Do not run `start.ps1` or push from a commit that still has `VerifyOrderPayment.cs`. Its replacement `ProcessSession` must have tests for a confirmation from every other status and for an overlap.
 20. (Done with 6.1) Demo room sizes are square feet now.
 21. Low, look: photo tiles in the admin room form stack Earlier, Later and Remove; at 360 px the Delete button of the rooms list wraps to its own line.
 
+22. Low: `GET bookings/{id}` has no `canReview`, so a typed address of an already reviewed stay shows the form and is refused only on submit.
+23. The dev database was upgraded on 2026-12-29. Backup: `hms-dev-slice3-20261229.bak` in the SQL Server data folder.
+
 ## Next
 
-1. **Code:** finish and merge every task of slices 3 to 6, one merge at a time, each with a build and unit tests. Coding ends when all are merged, the tests pass and the stack runs.
+1. (Done) **Code:** finish and merge every task of slices 3 to 6, one merge at a time, each with a build and unit tests. Coding ends when all are merged, the tests pass and the stack runs.
 2. **Test:** only when no engineer is running. Freeze and deploy one commit. 3 testers in parallel, with own accounts and data: (a) guest site from search to payment, cancellation and reviews; (b) admin site, roles, 360 px, keyboard, accessibility; (c) integration, races, webhook, upgrade and browser tests (4.6, 5.7, 6.7). No code changes until the report is final.
 3. **Report:** `docs/hotel-modernization/bug-report.md`, all bugs with steps to reproduce, sorted by severity.
 4. **Fix:** engineers start again and fix every bug in the report; the testers repeat the steps. At most 3 rounds.
