@@ -62,6 +62,114 @@ internal sealed class FakePaymentGateway : IPaymentGateway
         }
     }
 
+    // ---- Refunds. A payment (intent) with the money received, and the refunds made against it, by this system or "in the console".
+
+    public sealed class FakeRefund(string id, string intentId, long amount, string? key)
+    {
+        public string Id { get; } = id;
+        public string IntentId { get; } = intentId;
+        public long Amount { get; } = amount;
+        public string? Key { get; } = key;
+        public RefundStatus Status { get; set; } = RefundStatus.Succeeded;
+        public string? FailureReason { get; set; }
+        public RefundInfo Info => new(Id, Status, Amount, FailureReason);
+    }
+
+    private readonly Dictionary<string, (long Received, string Currency)> _intents = new();
+    private readonly List<FakeRefund> _refunds = [];
+    private int _refundCreates;
+
+    /// <summary>The status a refund this system asks for starts with. Cards answer at once; others stay pending.</summary>
+    public RefundStatus NewRefundStatus { get; set; } = RefundStatus.Succeeded;
+
+    /// <summary>Called for every create of a refund with its 1-based number; null answers with the default behaviour.</summary>
+    public Func<int, RefundRequest, Task<RefundCreation?>>? OnCreateRefund { get; set; }
+
+    public int RefundCreateCalls => _refundCreates;
+
+    public IReadOnlyList<FakeRefund> Refunds { get { lock (_gate) return [.. _refunds]; } }
+
+    /// <summary>Money received for a payment.</summary>
+    public void AddPayment(string intentId, long cents, string currency = "usd")
+    {
+        lock (_gate)
+            _intents[intentId] = (cents, currency);
+    }
+
+    /// <summary>A refund made outside this system, for example in the provider's dashboard.</summary>
+    public FakeRefund AddConsoleRefund(string intentId, long cents, RefundStatus status = RefundStatus.Succeeded)
+    {
+        lock (_gate)
+        {
+            var refund = new FakeRefund($"re_console_{_refunds.Count + 1}", intentId, cents, null) { Status = status };
+            _refunds.Add(refund);
+            return refund;
+        }
+    }
+
+    /// <summary>What really was refunded or is on its way: the sum of refunds that count.</summary>
+    public long RefundedCents(string intentId)
+    {
+        lock (_gate)
+            return _refunds.Where(r => r.IntentId == intentId && r.Info.Counts).Sum(r => r.Amount);
+    }
+
+    public Task<RefundLookup> GetRefundAsync(string refundId, CancellationToken ct)
+    {
+        lock (_gate)
+            return Task.FromResult(_refunds.FirstOrDefault(r => r.Id == refundId) is { } r ? RefundLookup.Found(r.Info) : RefundLookup.NotFound());
+    }
+
+    public Task<PaymentIntentLookup> GetPaymentAsync(string paymentIntentId, CancellationToken ct)
+    {
+        lock (_gate)
+            return Task.FromResult(_intents.TryGetValue(paymentIntentId, out var p)
+                ? PaymentIntentLookup.Found(new PaymentIntentInfo(paymentIntentId, p.Received, p.Currency))
+                : PaymentIntentLookup.NotFound());
+    }
+
+    public Task<RefundList> ListRefundsAsync(string paymentIntentId, CancellationToken ct)
+    {
+        lock (_gate)
+            return Task.FromResult(_intents.ContainsKey(paymentIntentId)
+                ? RefundList.Found([.. _refunds.Where(r => r.IntentId == paymentIntentId).Select(r => r.Info)])
+                : RefundList.NotFound());
+    }
+
+    public async Task<RefundCreation> CreateRefundAsync(RefundRequest request, CancellationToken ct)
+    {
+        var number = Interlocked.Increment(ref _refundCreates);
+        if (OnCreateRefund is not null && await OnCreateRefund(number, request) is { } scripted)
+            return scripted;
+        return CreateRefundCore(request);
+    }
+
+    /// <summary>The provider's own behaviour, without a script.</summary>
+    public RefundCreation CreateRefundCore(RefundRequest request)
+    {
+        lock (_gate)
+        {
+            // The same key returns the same refund, as the provider does.
+            if (_refunds.FirstOrDefault(r => r.Key == request.IdempotencyKey) is { } same)
+                return same.Amount == request.AmountCents
+                    ? RefundCreation.Created(same.Info)
+                    : RefundCreation.Refused("idempotency_error");
+            if (!_intents.TryGetValue(request.PaymentIntentId, out var payment))
+                return RefundCreation.Refused("resource_missing");
+            var open = _refunds.Where(r => r.IntentId == request.PaymentIntentId && r.Info.Counts).Sum(r => r.Amount);
+            if (open >= payment.Received)
+                return RefundCreation.AlreadyRefunded();
+            if (request.AmountCents > payment.Received - open)
+                return RefundCreation.Refused("amount_too_large");
+            var refund = new FakeRefund($"re_test_{_refunds.Count + 1}", request.PaymentIntentId, request.AmountCents, request.IdempotencyKey)
+            {
+                Status = NewRefundStatus,
+            };
+            _refunds.Add(refund);
+            return RefundCreation.Created(refund.Info);
+        }
+    }
+
     public Task<SessionLookup> GetSessionAsync(string sessionId, CancellationToken ct) =>
         Task.FromResult(_byId.TryGetValue(sessionId, out var s)
             ? SessionLookup.Found(new PaymentSession(s.Id, s.State, s.Paid, s.Request.BookingId,

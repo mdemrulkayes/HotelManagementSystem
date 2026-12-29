@@ -49,6 +49,42 @@ internal sealed class PayingGateway(FakePaymentGateway inner) : IPaymentGateway
             return inner.ExpireSessionAsync(sessionId, ct);
     }
 
+    public Task<RefundLookup> GetRefundAsync(string refundId, CancellationToken ct) => Guarded(inner.GetRefundAsync(refundId, ct), RefundLookup.Unavailable(), refundId);
+
+    public Task<PaymentIntentLookup> GetPaymentAsync(string paymentIntentId, CancellationToken ct) => Guarded(inner.GetPaymentAsync(paymentIntentId, ct), PaymentIntentLookup.Unavailable(), paymentIntentId);
+
+    public Task<RefundList> ListRefundsAsync(string paymentIntentId, CancellationToken ct) => Guarded(inner.ListRefundsAsync(paymentIntentId, ct), RefundList.Unavailable(), paymentIntentId);
+
+    public Task<RefundCreation> CreateRefundAsync(RefundRequest request, CancellationToken ct)
+    {
+        if (Down || RefundsDown)
+            return Task.FromResult(RefundCreation.Unknown("down"));
+        if (FailFor?.Invoke(request.PaymentIntentId) is { } failure)
+            throw failure;
+        return inner.CreateRefundAsync(request, ct);
+    }
+
+    public IReadOnlyList<FakePaymentGateway.FakeRefund> Refunds() => inner.Refunds;
+    public int RefundCreateCalls => inner.RefundCreateCalls;
+    public RefundStatus NewRefundStatus { get => inner.NewRefundStatus; set => inner.NewRefundStatus = value; }
+    public Func<int, RefundRequest, Task<RefundCreation?>>? OnCreateRefund { get => inner.OnCreateRefund; set => inner.OnCreateRefund = value; }
+    public FakePaymentGateway.FakeRefund AddConsoleRefund(string intentId, long cents, RefundStatus status = RefundStatus.Succeeded) =>
+        inner.AddConsoleRefund(intentId, cents, status);
+    public long RefundedCents(string intentId) => inner.RefundedCents(intentId);
+    public RefundCreation CreateRefundAsyncBypassingScript(RefundRequest request) => inner.CreateRefundCore(request);
+
+    /// <summary>Only refunds are unreachable (payments and sessions still answer).</summary>
+    public bool RefundsDown { get; set; }
+
+    private Task<T> Guarded<T>(Task<T> call, T unavailable, string key)
+    {
+        if (Down || RefundsDown)
+            return Task.FromResult(unavailable);
+        if (FailFor?.Invoke(key) is { } failure)
+            throw failure;
+        return call;
+    }
+
     /// <summary>The guest pays: only an open session can be paid.</summary>
     public bool Pay(string sessionId)
     {
@@ -59,6 +95,7 @@ internal sealed class PayingGateway(FakePaymentGateway inner) : IPaymentGateway
                 return false;
             session.State = SessionState.Complete;
             session.Paid = true;
+            inner.AddPayment($"pi_{sessionId}", session.Request.AmountCents);
             return true;
         }
     }
@@ -85,6 +122,39 @@ internal sealed class PaymentShop : IAsyncDisposable
 
     public SettleHold Settle() => new(Gateway, Shop.Database.Factory(), Process(), new ReleaseHold(Shop.Lock()), Shop.Time,
         NullLogger<SettleHold>.Instance);
+
+    public ProcessRefund Refunds(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors) =>
+        new(Gateway, Shop.Database.Factory(interceptors), Shop.Time, NullLogger<ProcessRefund>.Instance);
+
+    public RefundNotice Notice() => new(Shop.Database.Factory(), Shop.Time);
+
+    public global::Business.Bookings.CancelBooking Cancel() =>
+        new(Shop.Database.Factory(), Shop.Time, NullLogger<global::Business.Bookings.CancelBooking>.Instance);
+
+    public global::Business.Bookings.RetryRefund Retry() => new(Shop.Database.Factory(), Shop.Time);
+
+    /// <summary>A booking paid through the real confirming path and then cancelled by an Admin: refund Pending, due now.</summary>
+    public async Task<(int Id, string Intent)> CancelledAsync(DateOnly? checkIn = null)
+    {
+        var (id, session) = await BookingAsync(BookingStatus.Pending, checkIn: checkIn);
+        Assert.True(Gateway.Pay(session));
+        Assert.Equal(ProcessOutcome.Confirmed, (await Process().HandleAsync(session, TestContext.Current.CancellationToken)).Outcome);
+        await Cancel().HandleAsync(CatalogData.Admin, id, CancelRule.Admin, null, TestContext.Current.CancellationToken);
+        return (id, $"pi_{session}");
+    }
+
+    /// <summary>A migrated paid booking (no payment intent stored, a session id the old browser supplied), cancelled by an Admin.</summary>
+    public async Task<(int Id, string Session)> MigratedCancelledAsync(bool pay = true, long cents = 11000, DateOnly? checkIn = null)
+    {
+        var from = checkIn ?? BookingShop.Day10;
+        var id = await Shop.InsertAsync(BookingShop.Ann, from, from.AddDays(2), BookingStatus.Confirmed);
+        var session = await SessionAsync(id, cents);
+        if (pay)
+            Assert.True(Gateway.Pay(session));
+        await SetAsync(id, b => { b.LegacyIsPaid = true; b.PaymentSettledUtc = BookingShop.Now.UtcDateTime; });
+        await Cancel().HandleAsync(CatalogData.Admin, id, CancelRule.Admin, null, TestContext.Current.CancellationToken);
+        return (id, session);
+    }
 
     public static DateTime Live => BookingShop.Now.UtcDateTime.AddMinutes(10);
     public static DateTime Lapsed => BookingShop.Now.UtcDateTime.AddHours(-1);

@@ -170,7 +170,7 @@ public sealed class WebhookTests
 
         async Task<int> SendAsync()
         {
-            var result = await Controller(body, Sign(body)).StripeWebhook(Options, shop.Process(), Token);
+            var result = await Controller(body, Sign(body)).StripeWebhook(Options, shop.Process(), shop.Notice(), Token);
             return ((IStatusCodeActionResult)result).StatusCode ?? 0;
         }
 
@@ -191,7 +191,7 @@ public sealed class WebhookTests
         Assert.True(shop.Gateway.Pay(session));
         var body = Event("checkout.session.async_payment_succeeded", session);
 
-        await Controller(body, Sign(body)).StripeWebhook(Options, shop.Process(), Token);
+        await Controller(body, Sign(body)).StripeWebhook(Options, shop.Process(), shop.Notice(), Token);
 
         Assert.Equal(BookingStatus.Confirmed, (await shop.Shop.LoadAsync(id)).Status);
     }
@@ -205,7 +205,7 @@ public sealed class WebhookTests
         foreach (var sessionId in new[] { session, "cs_test_unknown" })
         {
             var body = Event("checkout.session.completed", sessionId);
-            var result = await Controller(body, Sign(body)).StripeWebhook(Options, shop.Process(), Token);
+            var result = await Controller(body, Sign(body)).StripeWebhook(Options, shop.Process(), shop.Notice(), Token);
             Assert.Equal(200, ((IStatusCodeActionResult)result).StatusCode);
         }
 
@@ -221,7 +221,7 @@ public sealed class WebhookTests
         shop.Gateway.Down = true;
         var body = Event("checkout.session.completed", session);
 
-        var result = await Controller(body, Sign(body)).StripeWebhook(Options, shop.Process(), Token);
+        var result = await Controller(body, Sign(body)).StripeWebhook(Options, shop.Process(), shop.Notice(), Token);
 
         Assert.Equal(503, ((IStatusCodeActionResult)result).StatusCode);
         Assert.Equal(BookingStatus.Pending, (await shop.Shop.LoadAsync(id)).Status);

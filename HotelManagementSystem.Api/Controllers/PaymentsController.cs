@@ -30,6 +30,8 @@ public sealed class PaymentsController(ILogger<PaymentsController> logger) : Con
     /// <summary>A Stripe event is a few kilobytes; anything larger is not one.</summary>
     internal const int MaxBodyBytes = 256 * 1024;
 
+    private static readonly string[] RefundEvents = ["refund.updated", "refund.failed", "charge.refunded"];
+
     private static readonly string[] SessionEvents = ["checkout.session.completed", "checkout.session.async_payment_succeeded"];
 
     /// <summary>Asks Stripe about the caller's own booking and confirms it if paid (E12). 503 when Stripe cannot be asked.</summary>
@@ -70,7 +72,7 @@ public sealed class PaymentsController(ILogger<PaymentsController> logger) : Con
     [ProducesResponseType<ProblemDetails>(400)]
     [ProducesResponseType<ProblemDetails>(503)]
     public async Task<IActionResult> StripeWebhook([FromServices] IOptions<StripeOptions> options,
-        [FromServices] ProcessSession process, CancellationToken cancellationToken)
+        [FromServices] ProcessSession process, [FromServices] RefundNotice refunds, CancellationToken cancellationToken)
     {
         var secret = options.Value.WebhookSecret;
         if (string.IsNullOrWhiteSpace(secret))
@@ -96,9 +98,22 @@ public sealed class PaymentsController(ILogger<PaymentsController> logger) : Con
             throw new AppException(ErrorCodes.InvalidSignature, "The notice could not be verified.");
         }
 
+        if (Array.IndexOf(RefundEvents, stripeEvent.Type) >= 0)
+        {
+            // Only a hint to look again: the ids find the booking, and the refund worker reads Stripe itself.
+            var (refundId, intentId) = stripeEvent.Data?.Object switch
+            {
+                Refund refund => (refund.Id, refund.PaymentIntentId),
+                Charge charge => ((string?)null, charge.PaymentIntentId),
+                _ => ((string?)null, (string?)null),
+            };
+            await refunds.HandleAsync(refundId, intentId, cancellationToken);
+            return Ok();
+        }
+
         if (Array.IndexOf(SessionEvents, stripeEvent.Type) < 0)
         {
-            // Refund notices are handled from slice 5; everything else is not ours. Nothing to retry.
+            // Everything else is not ours. Nothing to retry.
             logger.LogDebug("Payment notice of type {EventType} ignored", stripeEvent.Type);
             return Ok();
         }

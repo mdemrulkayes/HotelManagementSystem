@@ -22,4 +22,19 @@ public interface IPaymentGateway
 
     /// <summary>Expires an open session so that it can no longer be paid.</summary>
     Task<SessionExpiry> ExpireSessionAsync(string sessionId, CancellationToken ct);
+
+    /// <summary>Reads one refund. Used to follow a refund this system asked for.</summary>
+    Task<RefundLookup> GetRefundAsync(string refundId, CancellationToken ct);
+
+    /// <summary>Reads a payment and how much of it was received.</summary>
+    Task<PaymentIntentLookup> GetPaymentAsync(string paymentIntentId, CancellationToken ct);
+
+    /// <summary>Lists every refund of a payment, whoever made it.</summary>
+    Task<RefundList> ListRefundsAsync(string paymentIntentId, CancellationToken ct);
+
+    /// <summary>
+    /// Requests a refund. A repeat with the same <see cref="RefundRequest.IdempotencyKey"/> returns the same refund. The
+    /// provider itself refuses to refund more than remains.
+    /// </summary>
+    Task<RefundCreation> CreateRefundAsync(RefundRequest request, CancellationToken ct);
 }

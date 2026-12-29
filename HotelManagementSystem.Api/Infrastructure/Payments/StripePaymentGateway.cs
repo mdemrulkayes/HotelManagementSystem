@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
@@ -28,6 +29,12 @@ public sealed partial class StripePaymentGateway : IPaymentGateway
 
     [GeneratedRegex("^cs_[A-Za-z0-9_]{1,250}$")]
     private static partial Regex SessionIdPattern();
+
+    [GeneratedRegex("^re_[A-Za-z0-9_]{1,250}$")]
+    private static partial Regex RefundIdPattern();
+
+    [GeneratedRegex("^pi_[A-Za-z0-9_]{1,250}$")]
+    private static partial Regex IntentIdPattern();
 
     private readonly ILogger<StripePaymentGateway> _logger;
     private readonly string _guestBaseUrl;
@@ -172,6 +179,143 @@ public sealed partial class StripePaymentGateway : IPaymentGateway
             return SessionExpiry.Unavailable();
         }
     }
+
+    public async Task<RefundLookup> GetRefundAsync(string refundId, CancellationToken ct)
+    {
+        if (_client.Value is not { } client)
+            return RefundLookup.Unavailable();
+        if (!RefundIdPattern().IsMatch(refundId))
+            return RefundLookup.NotFound();
+
+        try
+        {
+            return RefundLookup.Found(RefundOf(await new RefundService(client).GetAsync(refundId, cancellationToken: ct)));
+        }
+        catch (StripeException e) when (e.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            return RefundLookup.NotFound();
+        }
+        catch (Exception e) when (!IsCallerCancel(e, ct))
+        {
+            _logger.LogWarning("Reading a refund failed ({Status}, {Error})", StatusOf(e), ErrorCodeOf(e));
+            return RefundLookup.Unavailable();
+        }
+    }
+
+    public async Task<PaymentIntentLookup> GetPaymentAsync(string paymentIntentId, CancellationToken ct)
+    {
+        if (_client.Value is not { } client)
+            return PaymentIntentLookup.Unavailable();
+        if (!IntentIdPattern().IsMatch(paymentIntentId))
+            return PaymentIntentLookup.NotFound();
+
+        try
+        {
+            var intent = await new PaymentIntentService(client).GetAsync(paymentIntentId, cancellationToken: ct);
+            return PaymentIntentLookup.Found(new PaymentIntentInfo(intent.Id, intent.AmountReceived, intent.Currency?.ToLowerInvariant()));
+        }
+        catch (StripeException e) when (e.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            return PaymentIntentLookup.NotFound();
+        }
+        catch (Exception e) when (!IsCallerCancel(e, ct))
+        {
+            _logger.LogWarning("Reading a payment failed ({Status}, {Error})", StatusOf(e), ErrorCodeOf(e));
+            return PaymentIntentLookup.Unavailable();
+        }
+    }
+
+    public async Task<RefundList> ListRefundsAsync(string paymentIntentId, CancellationToken ct)
+    {
+        if (_client.Value is not { } client)
+            return RefundList.Unavailable();
+        if (!IntentIdPattern().IsMatch(paymentIntentId))
+            return RefundList.NotFound();
+
+        try
+        {
+            var page = await new RefundService(client).ListAsync(
+                new RefundListOptions { PaymentIntent = paymentIntentId, Limit = 100 }, cancellationToken: ct);
+            if (page.HasMore)
+            {
+                // A partial list could hide a refund and let money go out twice: treat it as unknown.
+                _logger.LogWarning("A payment has more refunds than one page; the refund waits for an Admin");
+                return RefundList.Unavailable();
+            }
+
+            return RefundList.Found([.. page.Data.Select(RefundOf)]);
+        }
+        catch (StripeException e) when (e.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            return RefundList.NotFound();
+        }
+        catch (Exception e) when (!IsCallerCancel(e, ct))
+        {
+            _logger.LogWarning("Listing refunds failed ({Status}, {Error})", StatusOf(e), ErrorCodeOf(e));
+            return RefundList.Unavailable();
+        }
+    }
+
+    public async Task<RefundCreation> CreateRefundAsync(RefundRequest request, CancellationToken ct)
+    {
+        if (_client.Value is not { } client)
+            return RefundCreation.Unknown("Stripe is not configured.");
+        if (!IntentIdPattern().IsMatch(request.PaymentIntentId))
+            return RefundCreation.Refused("the payment reference is not valid");
+
+        try
+        {
+            var refund = await new RefundService(client).CreateAsync(
+                new RefundCreateOptions
+                {
+                    PaymentIntent = request.PaymentIntentId,
+                    Amount = request.AmountCents,
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["booking_id"] = request.BookingId.ToString(CultureInfo.InvariantCulture),
+                    },
+                },
+                new RequestOptions { IdempotencyKey = request.IdempotencyKey }, ct);
+            return string.IsNullOrEmpty(refund?.Id)
+                ? RefundCreation.Unknown("Stripe answered without a refund.")
+                : RefundCreation.Created(RefundOf(refund));
+        }
+        catch (Exception e) when (!IsCallerCancel(e, ct))
+        {
+            var outcome = RefundCreationOutcome(e);
+            _logger.LogWarning("Creating the refund of booking {BookingId} ended as {Outcome} ({Status}, {Error})",
+                request.BookingId, outcome.Kind, StatusOf(e), ErrorCodeOf(e));
+            return outcome;
+        }
+    }
+
+    /// <summary>
+    /// "Already refunded" goes back to reading the refunds. A 409 (same key still running), 429, 5xx, timeouts and
+    /// connection errors may have made a refund, so they are unknown. Other 4xx are refusals.
+    /// </summary>
+    private static RefundCreation RefundCreationOutcome(Exception e)
+    {
+        if (e is not StripeException stripe)
+            return RefundCreation.Unknown(e.GetType().Name);
+        var status = (int)stripe.HttpStatusCode;
+        var code = stripe.StripeError?.Code;
+        if (code == "charge_already_refunded")
+            return RefundCreation.AlreadyRefunded();
+        if (status is (int)HttpStatusCode.Conflict or (int)HttpStatusCode.TooManyRequests || status is < 400 or >= 500)
+            return RefundCreation.Unknown($"Stripe answered {status}.");
+        return RefundCreation.Refused(string.IsNullOrEmpty(code) ? $"code {status}" : code);
+    }
+
+    private static RefundInfo RefundOf(Refund refund) => new(refund.Id,
+        refund.Status switch
+        {
+            "succeeded" => RefundStatus.Succeeded,
+            "failed" => RefundStatus.Failed,
+            "canceled" => RefundStatus.Canceled,
+            "requires_action" => RefundStatus.RequiresAction,
+            _ => RefundStatus.Pending,
+        },
+        refund.Amount, refund.FailureReason);
 
     /// <summary>409 means another request with the same key is still running; other 4xx are definite refusals; the rest is unknown.</summary>
     private static SessionCreation CreationOutcome(Exception e)
