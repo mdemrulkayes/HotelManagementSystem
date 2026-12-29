@@ -2,7 +2,7 @@
 
 Updated: 2026-12-29. Kept by the lead. Read this first when resuming; then check `git status`, build and test.
 
-**Now: fix round 1 is merged and deployed (commit ee50c98); retest and final test run.** 1095 of 1095 unit and 343 of 343 integration tests pass on the fixed code. Bugs and security findings: `bug-report.md`. The signed-in admin site was not tested by hand: the tester was refused the demo admin password, so the user must sign in or allow it. The user must also decide: USD-only checkout (adaptive pricing) and S-01, S-02. Work moved to another computer on 2026-12-24: Infrastructure is at `C:\Users\cefalo\source\repos\Infrastructure` there, and the database and realm are a fresh installation. The user filled its `.env`, including Stripe test and Google keys.
+**Now: fix round 1 is merged and deployed (commit ee50c98); retested, all 11 bugs verified. Waiting for user decisions, then delivery.** 94 of 94 browser tests, 1095 of 1095 unit and 343 of 343 integration tests pass on the fixed code. Bugs and security findings: `bug-report.md`. The signed-in admin site was not tested by hand: the tester was refused the demo admin password, so the user must sign in or allow it. The user must also decide: USD-only checkout (adaptive pricing) and S-01, S-02. Work moved to another computer on 2026-12-24: Infrastructure is at `C:\Users\cefalo\source\repos\Infrastructure` there, and the database and realm are a fresh installation. The user filled its `.env`, including Stripe test and Google keys.
 
 ## Slice 1 tasks
 
