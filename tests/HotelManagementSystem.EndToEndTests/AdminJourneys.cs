@@ -87,15 +87,15 @@ public sealed partial class AdminJourneys(BrowserFixture browser) : BrowserTest(
     }
 
     [Fact]
-    public async Task ID_01_the_demo_admin_signs_in_reaches_the_room_list_and_signs_out()
+    public async Task ID_01_the_demo_admin_signs_in_reaches_the_dashboard_and_signs_out()
     {
         var account = RequireAdmin();
         var page = await AdminPageAsync();
 
         await SignInAsync(page, account);
 
-        await Expect(page).ToHaveURLAsync(RoomsAddress());
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Rooms", Exact = true })).ToBeVisibleAsync();
+        // An Admin lands on the dashboard (ux.md, slice 6).
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Dashboard", Exact = true })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Main" }).GetByText("Demo Admin")).ToBeVisibleAsync();
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign out" }).First.ClickAsync();

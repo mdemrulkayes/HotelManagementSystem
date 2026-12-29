@@ -20,6 +20,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The payment double of the unit tests (architecture 6.8); no test double exists in the application. -->
+    <Compile Include="..\HotelManagementSystem.UnitTests\Business\FakePaymentGateway.cs" Link="Infrastructure\FakePaymentGateway.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\infra\keycloak\hms-realm.json" Link="Fixtures\hms-realm.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

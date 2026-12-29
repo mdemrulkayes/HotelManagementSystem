@@ -76,6 +76,10 @@ public sealed class PermissionMatrixTests(FreshApi fresh) : IClassFixture<FreshA
         new("POST", "/api/bookings/1/check-payment", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
         new("POST", "/api/bookings/1/abandon", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
         new("POST", "/api/bookings/1/cancel", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
+        // E8: public; room 1 does not exist here, so everybody gets the same problem. E15: User and Developer only.
+        new("GET", "/api/rooms/1/reviews", null, actor => (HttpStatusCode.NotFound, "not_found")),
+        new("POST", "/api/bookings/1/review", new { stars = 5, text = "A quiet and clean room." },
+            GuestOnly(HttpStatusCode.NotFound, "not_found")),
         // E16: open to everybody (Stripe has no token). This stack has no webhook secret, so it answers 503 to all.
         new("POST", "/api/payments/stripe-webhook", new { }, _ => (HttpStatusCode.ServiceUnavailable, "payment_unavailable")),
     ];

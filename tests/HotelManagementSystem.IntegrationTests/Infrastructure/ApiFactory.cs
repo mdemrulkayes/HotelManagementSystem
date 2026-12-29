@@ -15,7 +15,8 @@ namespace HotelManagementSystem.IntegrationTests.Infrastructure;
 /// outgoing mail is replaced (by <see cref="Mail"/>); no Stripe key is set, so Stripe is never called.
 /// </summary>
 internal sealed class ApiFactory(string connectionString, IReadOnlyList<IApiProvider>? providers = null,
-    string environment = "Production", IReadOnlyDictionary<string, string>? settings = null)
+    string environment = "Production", IReadOnlyDictionary<string, string>? settings = null,
+    Action<IServiceCollection>? services = null)
     : WebApplicationFactory<Api.Program>
 {
     public const string Origin = "http://guest.example.test:5103";
@@ -42,11 +43,12 @@ internal sealed class ApiFactory(string connectionString, IReadOnlyList<IApiProv
             builder.UseSetting(key, value);
 
         builder.ConfigureLogging(logging => logging.AddProvider(Log));
-        builder.ConfigureTestServices(services =>
+        builder.ConfigureTestServices(collection =>
         {
-            services.AddSingleton<IEmailSender>(Mail);
+            collection.AddSingleton<IEmailSender>(Mail);
             foreach (var provider in Providers)
-                LocalProvider.Register(services, provider);
+                LocalProvider.Register(collection, provider);
+            services?.Invoke(collection);
         });
     }
 

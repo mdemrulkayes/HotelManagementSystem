@@ -88,17 +88,13 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
     {
         var page = await GuestPageAsync();
         await SignInAsync(page);
-        await OpenFirstRoomAsync(page);
-        var created = page.WaitForResponseAsync(
-            r => r.Request.Method == "POST" && r.Url.EndsWith("/api/bookings", StringComparison.OrdinalIgnoreCase),
-            new() { Timeout = 30_000 });
+        // A night far ahead, so that the hold never meets a stay somebody else is trying by hand.
+        await OpenFirstRoomAsync(page, DateOnly.FromDateTime(DateTime.UtcNow).AddDays(140));
+        var started = await GuestSite.ContinueToPaymentAsync(page);
 
-        await page.GetByRole(AriaRole.Button, new() { Name = "Continue to payment" }).ClickAsync();
-
-        var started = await created;
         Assert.SkipWhen(started.Status == 503, "The API has no Stripe key, so checkout cannot start.");
         Assert.Contains(started.Status, new[] { 200, 201 });
-        using var body = System.Text.Json.JsonDocument.Parse(await started.TextAsync());
+        using var body = System.Text.Json.JsonDocument.Parse(started.Body);
         var bookingId = body.RootElement.GetProperty("bookingId").GetInt32();
         // Stripe's hosted payment page opens (test mode). Nothing is paid here.
         await page.WaitForURLAsync(new Regex(@"^https://checkout\.stripe\.com/"), new() { Timeout = 60_000 });
@@ -162,9 +158,12 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
         await GuestSite.SignInAsync(page, account);
     }
     /// <returns>The name of the room that was opened.</returns>
-    private static async Task<string> OpenFirstRoomAsync(IPage page)
+    private static async Task<string> OpenFirstRoomAsync(IPage page, DateOnly? night = null)
     {
-        await page.GetByRole(AriaRole.Link, new() { Name = "Rooms", Exact = true }).ClickAsync();
+        if (night is { } from)
+            await page.GotoAsync($"/rooms?guests=1&checkIn={from:yyyy-MM-dd}&checkOut={from.AddDays(1):yyyy-MM-dd}");
+        else
+            await page.GetByRole(AriaRole.Link, new() { Name = "Rooms", Exact = true }).ClickAsync();
         await ExpectRoomListLoadedAsync(page);
         var view = page.GetByRole(AriaRole.Link, new() { Name = "View room" });
         Assert.SkipWhen(await view.CountAsync() == 0, NoRooms);
@@ -186,7 +185,7 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
             $"{v.Id} ({v.Impact}): {v.Help} at {string.Join(", ", v.Nodes.Select(n => n.Target.ToString()))}")));
     }
 
-    [GeneratedRegex("/hotel/rooms$")]
+    [GeneratedRegex(@"/rooms\?(?=.*checkIn=\d{4}-\d{2}-\d{2})(?=.*checkOut=\d{4}-\d{2}-\d{2})(?=.*guests=1)")]
     private static partial Regex RoomsAddress();
 
     }

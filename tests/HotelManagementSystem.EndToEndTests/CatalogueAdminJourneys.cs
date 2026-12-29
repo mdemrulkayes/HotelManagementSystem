@@ -114,7 +114,7 @@ public sealed class CatalogueAdminJourneys(BrowserFixture browser) : BrowserTest
     {
         var page = await SignedInAdminAsync();
         var guest = await GuestViewAsync(page);
-        var name = Unique("QA Room");
+        var name = Unique("E2E Room");
         var renamed = name + " edited";
         try
         {
@@ -193,7 +193,7 @@ public sealed class CatalogueAdminJourneys(BrowserFixture browser) : BrowserTest
     {
         var page = await SignedInAdminAsync();
         var guest = await GuestViewAsync(page);
-        var name = Unique("QA Photos");
+        var name = Unique("E2E Photos");
         try
         {
             await CreateRoomAsync(page, name, File("red.png", Red), File("blue.png", Blue), File("green.png", Green));
@@ -334,7 +334,7 @@ public sealed class CatalogueAdminJourneys(BrowserFixture browser) : BrowserTest
     public async Task M5_10_a_second_room_with_the_same_name_in_a_hotel_is_refused_ignoring_case_and_outer_spaces()
     {
         var page = await SignedInAdminAsync();
-        var name = Unique("QA Twin");
+        var name = Unique("E2E Twin");
         try
         {
             await CreateRoomAsync(page, name, File("red.png", Red));
@@ -407,7 +407,7 @@ public sealed class CatalogueAdminJourneys(BrowserFixture browser) : BrowserTest
     public async Task HT_01_a_hotel_is_created_refused_when_wrong_listed_and_deactivated_after_confirmation()
     {
         var page = await SignedInAdminAsync();
-        var name = Unique("QA Hotel");
+        var name = Unique("E2E Hotel");
         await GotoAsync(page, "/hotels");
         await Expect(Heading(page, "Hotels")).ToBeVisibleAsync();
         await Expect(Row(page, DemoHotel)).ToBeVisibleAsync();
@@ -445,7 +445,7 @@ public sealed class CatalogueAdminJourneys(BrowserFixture browser) : BrowserTest
         // It is offered to guests as a search option (HT-02).
         var guest = await GuestViewAsync(page);
         await guest.GotoAsync(E2ESettings.GuestUrl + "/hotel/rooms");
-        await Expect(guest.GetByLabel("Hotel", new() { Exact = true }).Locator("option", new() { HasText = name })).ToHaveCountAsync(1);
+        await Expect(guest.GetByRole(AriaRole.Search, new() { Name = "Find a room" }).GetByLabel("Hotel").Locator("option", new() { HasText = name })).ToHaveCountAsync(1);
 
         // A second hotel with the same name is refused.
         await page.GetByRole(AriaRole.Link, new() { Name = "New hotel" }).First.ClickAsync();
@@ -471,8 +471,8 @@ public sealed class CatalogueAdminJourneys(BrowserFixture browser) : BrowserTest
         await Expect(Heading(page, "Hotels")).ToBeVisibleAsync();
         await Expect(Row(page, name).GetByText("Inactive", new() { Exact = true })).ToBeVisibleAsync();
         await guest.GotoAsync(E2ESettings.GuestUrl + "/hotel/rooms");
-        await Expect(guest.GetByLabel("Hotel", new() { Exact = true }).Locator("option", new() { HasText = "Any" })).ToHaveCountAsync(1);
-        await Expect(guest.GetByLabel("Hotel", new() { Exact = true }).Locator("option", new() { HasText = name })).ToHaveCountAsync(0);
+        await Expect(guest.GetByRole(AriaRole.Search, new() { Name = "Find a room" }).GetByLabel("Hotel").Locator("option", new() { HasText = "Any" })).ToHaveCountAsync(1);
+        await Expect(guest.GetByRole(AriaRole.Search, new() { Name = "Find a room" }).GetByLabel("Hotel").Locator("option", new() { HasText = name })).ToHaveCountAsync(0);
     }
 
     // ------------------------------------------------------------------ types and amenities
@@ -487,7 +487,7 @@ public sealed class CatalogueAdminJourneys(BrowserFixture browser) : BrowserTest
         string heading, string singular, string addLabel)
     {
         var page = await SignedInAdminAsync();
-        var name = Unique("QA Entry");
+        var name = Unique("E2E Entry");
         var renamed = name + " v2";
         await GotoAsync(page, "/types-and-amenities");
         await Expect(Heading(page, "Types and amenities")).ToBeVisibleAsync();

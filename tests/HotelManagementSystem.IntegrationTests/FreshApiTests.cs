@@ -51,6 +51,7 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
     [InlineData("POST", "/api/bookings/1/check-payment")]
     [InlineData("POST", "/api/bookings/1/abandon")]
     [InlineData("POST", "/api/bookings/1/cancel")]
+    [InlineData("POST", "/api/bookings/1/review")]
     public async Task ID_03_a_protected_endpoint_refuses_every_bad_token_as_a_problem(string method, string path)
     {
         var provider = LocalProvider.Primary;

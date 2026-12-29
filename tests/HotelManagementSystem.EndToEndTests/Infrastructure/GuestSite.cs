@@ -41,6 +41,29 @@ internal static class GuestSite
     /// <summary>The button of the account menu, with the person's name; only a signed-in header has it.</summary>
     public static ILocator AccountMenu(IPage page) => page.Locator(".disclosure.account > .disclosure-button");
 
+    /// <summary>
+    /// Clicks "Continue to payment" and returns what the API answered. The page leaves for the provider at once, so the
+    /// body is read on the way to the browser and not afterwards.
+    /// </summary>
+    public static async Task<(int Status, string Body)> ContinueToPaymentAsync(IPage page)
+    {
+        var answer = new TaskCompletionSource<(int, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await page.RouteAsync("**/api/bookings", async route =>
+        {
+            if (route.Request.Method != "POST")
+            {
+                await route.ContinueAsync();
+                return;
+            }
+
+            var response = await route.FetchAsync();
+            answer.TrySetResult((response.Status, await response.TextAsync()));
+            await route.FulfillAsync(new() { Response = response });
+        });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Continue to payment" }).ClickAsync();
+        return await answer.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+    }
+
     public static async Task SignOutAsync(IPage page)
     {
         await AccountMenu(page).ClickAsync();

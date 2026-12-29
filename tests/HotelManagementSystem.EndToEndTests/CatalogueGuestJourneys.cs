@@ -15,6 +15,15 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
 
     private static ILocator Filters(IPage page) => page.GetByRole(AriaRole.Form, new() { Name = "Filter rooms" });
 
+    /// <summary>Hotel, dates and guests are in the search bar above the list; type, rate and amenities are filters.</summary>
+    private static ILocator Search(IPage page) => page.GetByRole(AriaRole.Search, new() { Name = "Find a room" });
+
+    private static async Task SearchForGuestsAsync(IPage page, string guests)
+    {
+        await Search(page).GetByLabel("Guests").FillAsync(guests);
+        await Search(page).GetByRole(AriaRole.Button, new() { Name = "Search rooms" }).ClickAsync();
+    }
+
     private static ILocator RoomHeading(IPage page, string name) =>
         page.GetByRole(AriaRole.Heading, new() { Name = name, Exact = true });
 
@@ -31,7 +40,10 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
 
     private static async Task OpenResultsAsync(IPage page, string query = "")
     {
-        await page.GotoAsync("/hotel/rooms" + query);
+        // Nights far ahead: the demo rooms must be free, whatever is booked around today.
+        var night = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(170);
+        var stay = $"checkIn={night:yyyy-MM-dd}&checkOut={night.AddDays(1):yyyy-MM-dd}";
+        await page.GotoAsync("/hotel/rooms" + (query.Length == 0 ? "?" : query + "&") + stay);
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Rooms", Exact = true })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Link, new() { NameRegex = ViewRoom() }).First).ToBeVisibleAsync();
     }
@@ -46,7 +58,7 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
             await Expect(form.GetByLabel("Pool access")).ToBeCheckedAsync();
         else
             await Expect(form.GetByLabel("Pool access")).Not.ToBeCheckedAsync();
-        await Expect(form.GetByLabel("Guests")).ToHaveValueAsync(guests);
+        await Expect(Search(page).GetByLabel("Guests")).ToHaveValueAsync(guests);
     }
 
     [Fact]
@@ -62,7 +74,6 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
         var form = Filters(page);
         await form.GetByLabel("Room type").SelectOptionAsync(new SelectOptionValue { Label = "Standard" });
         await form.GetByLabel("Pool access").CheckAsync();
-        await form.GetByLabel("Guests").FillAsync("1");
         await form.GetByRole(AriaRole.Button, new() { Name = "Show rooms" }).ClickAsync();
 
         // The address says what is filtered: one value each, the amenity as a repeated parameter.
@@ -87,7 +98,7 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
         // Back leaves the filters; forward brings them again.
         await page.GoBackAsync();
         await Expect(RoomHeading(page, "Garden Double")).ToBeVisibleAsync();
-        await ExpectFilterValuesAsync(page, "Any", pool: false, "");
+        await ExpectFilterValuesAsync(page, "Any", pool: false, "1");
         await page.GoForwardAsync();
         await Expect(RoomHeading(page, "Garden Double")).ToHaveCountAsync(0);
         await ExpectFilterValuesAsync(page, "Standard", pool: true, "1");
@@ -138,7 +149,9 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
         await OpenFiltersAsync(page);
         var form = Filters(page);
 
-        await form.GetByLabel("Guests").FillAsync("2");
+        await SearchForGuestsAsync(page, "2");
+        await Expect(page).ToHaveURLAsync(new Regex("guests=2"));
+        await OpenFiltersAsync(page);
         await form.GetByLabel("Max rate a night, before tax (USD)").FillAsync("120");
         await form.GetByRole(AriaRole.Button, new() { Name = "Show rooms" }).ClickAsync();
 
@@ -158,16 +171,14 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
     {
         var page = await GuestPageAsync();
         await OpenResultsAsync(page);
-        await OpenFiltersAsync(page);
         var before = page.Url;
         var searched = false;
         page.Request += (_, request) => searched |= request.Url.Contains("/api/rooms?", StringComparison.Ordinal);
 
-        var form = Filters(page);
+        var form = Search(page);
         // A number field refuses letters by itself, so the text goes in as a value and the form checks it.
         await form.GetByLabel("Guests").EvaluateAsync("(e, v) => { e.type = 'text'; }");
-        await form.GetByLabel("Guests").FillAsync(value);
-        await form.GetByRole(AriaRole.Button, new() { Name = "Show rooms" }).ClickAsync();
+        await SearchForGuestsAsync(page, value);
 
         await Expect(form.GetByText(new Regex("whole number|above 0|1 or more|at least", RegexOptions.IgnoreCase)).First).ToBeVisibleAsync();
         Assert.Equal(before, page.Url);
@@ -202,7 +213,7 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
         await OpenFiltersAsync(page);
         var form = Filters(page);
 
-        await form.GetByLabel("Guests").FillAsync("40");
+        await form.GetByLabel("Max rate a night, before tax (USD)").FillAsync("1");
         await form.GetByRole(AriaRole.Button, new() { Name = "Show rooms" }).ClickAsync();
 
         await Expect(RoomHeading(page, "No rooms match your filters.")).ToBeVisibleAsync();
@@ -210,7 +221,8 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
         await AdminSite.ShotAsync(page, "guest-results-empty");
         await page.Locator(".results").GetByRole(AriaRole.Button, new() { Name = "Clear filters" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Link, new() { NameRegex = ViewRoom() }).First).ToBeVisibleAsync();
-        await Expect(page).Not.ToHaveURLAsync(new Regex("guests="));
+        await Expect(page).Not.ToHaveURLAsync(new Regex("maxRate"));
+        await Expect(page).ToHaveURLAsync(new Regex("guests=1"));
     }
 
     [Theory]
@@ -317,7 +329,7 @@ public sealed partial class CatalogueGuestJourneys(BrowserFixture browser) : Bro
     {
         var page = await GuestPageAsync();
         await page.SetViewportSizeAsync(width, height);
-        await page.GotoAsync("/hotel/rooms?guests=40");
+        await page.GotoAsync("/hotel/rooms?guests=1&maxRate=1");
         await Expect(RoomHeading(page, "No rooms match your filters.")).ToBeVisibleAsync();
 
         await AdminSite.AssertNoAxeViolationsAsync(page);

@@ -42,13 +42,13 @@ internal static class AdminSite
         }
     }
 
-    /// <summary>From the sign-in page to the provider and back; ends on the room list.</summary>
+    /// <summary>From the sign-in page to the provider and back; ends on the dashboard, where an Admin lands.</summary>
     public static async Task SignInAsync(IPage page, (string Email, string Password) account)
     {
         await GotoAsync(page, "/login");
         await page.GetByRole(AriaRole.Button, new() { NameRegex = new("sign ?in|log ?in", System.Text.RegularExpressions.RegexOptions.IgnoreCase) }).ClickAsync();
         await KeycloakPage.SubmitAsync(page, account.Email, account.Password);
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Rooms", Exact = true })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Dashboard", Exact = true })).ToBeVisibleAsync();
     }
 
     public static ILocator Heading(IPage page, string name) =>
@@ -72,7 +72,7 @@ internal static class AdminSite
         });
 
         Assert.True(result.Violations.Length == 0, string.Join('\n', result.Violations.Select(v =>
-            $"{v.Id} ({v.Impact}): {v.Help} at {string.Join(", ", v.Nodes.Select(n => n.Target.ToString()))}")));
+            $"{v.Id} ({v.Impact}): {v.Help} at {string.Join(", ", v.Nodes.Select(n => $"{n.Target}: {string.Join("; ", n.Any.Concat(n.All).Concat(n.None).Select(c => c.Message))}"))}")));
     }
 
     /// <summary>With <c>HMS_E2E_SCREENSHOTS</c> set to a folder, a full-page picture of what a person would see.</summary>

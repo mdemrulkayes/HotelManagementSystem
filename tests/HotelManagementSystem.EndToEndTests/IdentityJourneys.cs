@@ -136,7 +136,8 @@ public sealed partial class IdentityJourneys(BrowserFixture browser) : BrowserTe
         await Expect(page.GetByLabel("Phone")).ToHaveValueAsync(phone);
     }
 
-    [GeneratedRegex("/hotel/rooms$")]
+    // The room list puts the default stay into the address.
+    [GeneratedRegex(@"/hotel/rooms(\?.*)?$")]
     private static partial Regex RoomsAddress();
 
     [GeneratedRegex("/profile$")]
