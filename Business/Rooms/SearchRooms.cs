@@ -85,12 +85,20 @@ public sealed class SearchRooms(IDbContextFactory<CoreDbContext> contexts, Hotel
                     .Select(i => i.FileName).FirstOrDefault(),
             }).ToListAsync(ct);
 
+        // Visible reviews only; a hidden one neither counts nor averages (RV-03).
+        var ids = page.Select(r => r.Id).ToList();
+        var ratings = await db.Reviews.AsNoTracking().Where(v => !v.IsHidden && ids.Contains(v.RoomId))
+            .GroupBy(v => v.RoomId).Select(g => new { RoomId = g.Key, Count = g.Count(), Sum = g.Sum(v => (long)v.Stars) })
+            .ToDictionaryAsync(g => g.RoomId, ct);
+
         var items = page.Select(r =>
         {
+            ratings.TryGetValue(r.Id, out var rating);
             var price = BookingRules.Price(r.RegularRate, nights, r.TaxPercent);
             return new RoomSummary(r.Id, r.Name, r.HotelId, r.HotelName, r.TypeName, r.Amenities, r.Occupancy,
                 r.Image is null ? null : images.UrlFor(r.Image), r.RegularRate, nights, price.Subtotal,
-                price.TaxPercent, price.Tax, price.Total, BookingRules.Currency, null, 0);
+                price.TaxPercent, price.Tax, price.Total, BookingRules.Currency,
+                Rating.Average(rating?.Count ?? 0, rating?.Sum ?? 0), rating?.Count ?? 0);
         }).ToList();
 
         return new RoomSearchResult(new PagedResult<RoomSummary>(items, search.Page, PageSize, total), anyRooms);

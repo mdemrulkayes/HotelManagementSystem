@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Business.Bookings;
 using Business.Catalog;
+using Business.Reviews;
 using Business.Rooms;
 using HotelManagementSystem.Api.Infrastructure.Auth;
 using HotelManagementSystem.Api.Infrastructure.Email;
@@ -51,6 +52,7 @@ public class Program
         services.AddBookings();
         services.AddBookingLifecycle();
         services.AddHmsPayments();
+        services.AddReviews();
         services.AddHmsCors();
         services.AddHmsEmail();
         services.AddHmsErrorHandling();

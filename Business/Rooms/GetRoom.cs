@@ -32,8 +32,12 @@ public sealed class GetRoom(IDbContextFactory<CoreDbContext> contexts, HotelCloc
             }).SingleOrDefaultAsync(ct)
             ?? throw new AppException(ErrorCodes.NotFound, "Room not found.");
 
+        var rating = await db.Reviews.AsNoTracking().Where(v => v.RoomId == roomId && !v.IsHidden)
+            .GroupBy(_ => 1).Select(g => new { Count = g.Count(), Sum = g.Sum(v => (long)v.Stars) }).SingleOrDefaultAsync(ct);
+
         return new RoomDetails(room.Id, room.Name, room.HotelId, room.HotelName, room.Address,
             clock.Today(room.TimeZoneId), room.TypeName, room.Amenities, room.Details, room.SqrFt, room.Occupancy,
-            room.RegularRate, room.Files.Select(images.UrlFor).ToList(), null, 0);
+            room.RegularRate, room.Files.Select(images.UrlFor).ToList(),
+            Rating.Average(rating?.Count ?? 0, rating?.Sum ?? 0), rating?.Count ?? 0);
     }
 }

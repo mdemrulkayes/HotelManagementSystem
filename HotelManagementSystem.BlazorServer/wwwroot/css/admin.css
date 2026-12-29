@@ -762,3 +762,10 @@ input[type="file"] {
 .panel > dl dd {
     overflow-wrap: anywhere;
 }
+
+/* Reviews (A7): the text wraps in full */
+.review-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-width: 40ch;
+}
