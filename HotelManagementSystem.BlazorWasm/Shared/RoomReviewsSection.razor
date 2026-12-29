@@ -1,0 +1,63 @@
+@inject IReviewService Reviews
+@using Common.Contracts.Reviews
+
+<section class="room-reviews" aria-labelledby="reviews-heading">
+    <h2 id="reviews-heading">Reviews</h2>
+    @if (_failed)
+    {
+        <ErrorState Message="Reviews couldn't be loaded." ReferenceId="@_referenceId" OnRetry="LoadAsync" />
+    }
+    else if (_result is null)
+    {
+        <LoadingState What="reviews" OnRetry="LoadAsync" />
+    }
+    else if (_result.ReviewCount == 0 || _result.AverageRating is not { } average)
+    {
+        <p>No reviews yet.</p>
+    }
+    else
+    {
+        <StarRating Value="average" Text="@Display.Rating(average, _result.ReviewCount)" />
+        <ReviewList Items="_result.Reviews.Items" />
+        @if (_result.ReviewCount > _result.Reviews.Items.Count)
+        {
+            <p><a href="@($"rooms/{RoomId}/reviews")">Read all reviews</a></p>
+        }
+    }
+</section>
+
+@code {
+    private RoomReviews? _result;
+    private bool _failed;
+    private string? _referenceId;
+    private int? _loadedRoom;
+    private int _generation;
+
+    [Parameter, EditorRequired] public int RoomId { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedRoom == RoomId) return;
+        _loadedRoom = RoomId;
+        await LoadAsync();
+    }
+
+    // A failure stays in this section: the rest of the page keeps working.
+    private async Task LoadAsync()
+    {
+        var generation = ++_generation;
+        _result = null;
+        _failed = false;
+        try
+        {
+            var result = await Reviews.List(RoomId, 1);
+            if (generation == _generation) _result = result;
+        }
+        catch (ApiException e)
+        {
+            if (generation != _generation) return;
+            _failed = true;
+            _referenceId = e.ReferenceId;
+        }
+    }
+}

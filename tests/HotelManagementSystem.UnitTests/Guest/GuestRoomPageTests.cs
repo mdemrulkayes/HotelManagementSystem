@@ -55,7 +55,7 @@ public class GuestRoomPageTests : GuestContext
         Assert.Contains("hold the room for 30 minutes", page.Find(".booking-note").TextContent);
         Assert.Contains("Ann Guest", page.Find(".booked-for").TextContent);
         Assert.Equal("Continue to payment", PayLabel(page));
-        Assert.Equal("/api/rooms/2/quote?checkIn=2027-01-20&checkOut=2027-01-23&guests=2", Api.Addresses.Last());
+        Assert.Equal("/api/rooms/2/quote?checkIn=2027-01-20&checkOut=2027-01-23&guests=2", Api.Addresses.Last(a => a.Contains("/quote")));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class GuestRoomPageTests : GuestContext
     {
         await OpenAsync(query: "");
 
-        Assert.Equal("/api/rooms/2/quote?checkIn=2027-01-12&checkOut=2027-01-13&guests=1", Api.Addresses.Last());
+        Assert.Equal("/api/rooms/2/quote?checkIn=2027-01-12&checkOut=2027-01-13&guests=1", Api.Addresses.Last(a => a.Contains("/quote")));
     }
 
     [Fact]
@@ -357,6 +357,6 @@ public class GuestRoomPageTests : GuestContext
         Assert.Equal("Your stay", page.Find(".date-range legend").TextContent);
         Assert.Equal("BUTTON", page.Find(".booking .btn-block").TagName);
         Assert.DoesNotContain("tabindex", page.Find(".booking .btn-block").OuterHtml);
-        Assert.Equal(["h1", "h2", "h2"], page.FindAll("h1, h2").Select(h => h.TagName.ToLowerInvariant()));
+        Assert.Equal(["h1", "h2", "h2", "h2"], page.FindAll("h1, h2").Select(h => h.TagName.ToLowerInvariant()));
     }
 }

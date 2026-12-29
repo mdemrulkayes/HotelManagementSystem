@@ -25,4 +25,8 @@ public static class Display
         var sign = offset < TimeSpan.Zero ? "-" : "+";
         return $"{local.ToString("ddd d MMM yyyy, HH:mm", CultureInfo.InvariantCulture)} (UTC{sign}{offset.Duration():hh\\:mm})";
     }
+
+    /// <summary>"4.3 out of 5 (12 reviews)".</summary>
+    public static string Rating(decimal average, int count) =>
+        $"{average.ToString("0.0", CultureInfo.InvariantCulture)} out of 5 ({Count(count, "review")})";
 }

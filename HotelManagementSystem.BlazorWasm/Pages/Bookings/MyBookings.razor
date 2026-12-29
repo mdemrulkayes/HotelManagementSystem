@@ -77,8 +77,16 @@
                         {
                             <Button Variant="ButtonVariant.Link" Label="Refresh" Busy="_loading" BusyLabel="Refreshing..." OnClick="_ => RefreshAsync()" />
                         }
-                        @* Slice 6: "Write a review" or "You reviewed this stay (n of 5)" goes here, from CanReview and ReviewStars. *@
-                        <div class="booking-review"></div>
+                        @if (b.CanReview)
+                        {
+                            <p class="booking-review">
+                                <a class="btn btn-secondary" href="@($"bookings/{b.BookingId}/review")">Write a review<span class="visually-hidden">: @b.RoomName, @Display.Date(b.CheckIn)</span></a>
+                            </p>
+                        }
+                        else if (b.ReviewStars is { } stars)
+                        {
+                            <p class="booking-review">You reviewed this stay (@stars of 5)</p>
+                        }
                     </div>
                     <div class="room-price">
                         <Folio Compact="true" Nights="b.Nights" NightlyRate="b.NightlyRate" Subtotal="b.Subtotal"
@@ -135,6 +143,12 @@
     [SupplyParameterFromQuery(Name = "page")] public string? PageText { get; set; }
 
     private int PageNumber => int.TryParse(PageText, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1 ? n : 1;
+
+    protected override void OnInitialized()
+    {
+        if (Navigation.HistoryEntryState == WriteReview.PostedState)
+            _notice = new Notice(Tone.Success, "Review posted.");
+    }
 
     protected override async Task OnParametersSetAsync()
     {

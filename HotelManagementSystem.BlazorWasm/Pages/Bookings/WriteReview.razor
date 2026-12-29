@@ -1,0 +1,214 @@
+@page "/bookings/{Id:int}/review"
+@attribute [Authorize(Roles = "User,Developer")]
+@inject IBookingService Bookings
+@inject IReviewService Reviews
+@inject GuestAccount Account
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+@using System.Net
+@using Microsoft.JSInterop
+@using Common.Contracts.Reviews
+@using Common.Contracts.Shared
+
+<PageTitle>Review your stay - Hotel Reservations</PageTitle>
+
+<div class="narrow review-column" aria-busy="@(_loading ? "true" : null)">
+    <h1>Review your stay</h1>
+
+    @if (_booking is { } stay)
+    {
+        <p class="room-subtitle">@stay.RoomName, @Display.Date(stay.CheckIn) to @Display.Date(stay.CheckOut)</p>
+    }
+
+    @if (_refusal is not null)
+    {
+        <EmptyState Title="@_refusal">
+            <a class="btn btn-primary" href="bookings">Back to My bookings</a>
+        </EmptyState>
+    }
+    else if (_loadError is not null)
+    {
+        <ErrorState Message="@_loadError.Message" ReferenceId="@_loadError.ReferenceId" OnRetry="LoadAsync" />
+    }
+    else if (_loading)
+    {
+        <LoadingState What="your booking" OnRetry="LoadAsync" />
+    }
+    else if (_booking is not null)
+    {
+        @if (_starsError is not null || _textError is not null)
+        {
+            <div id="@SummaryId" class="banner banner-danger" role="alert" tabindex="-1">
+                <Icon Name="IconName.Warning" />
+                <div class="banner-body">
+                    <p class="banner-title">Check your review</p>
+                    <ul>
+                        @if (_starsError is not null)
+                        {
+                            <li><a href="@Anchor("review-stars-1")" @onclick="() => FocusAsync(FirstStarId)" @onclick:preventDefault="true">@_starsError</a></li>
+                        }
+                        @if (_textError is not null)
+                        {
+                            <li><a href="@Anchor(TextId)" @onclick="() => FocusAsync(TextId)" @onclick:preventDefault="true">@_textError</a></li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        }
+        @if (_sendError is not null)
+        {
+            <ErrorState Message="@_sendError.Message" ReferenceId="@_sendError.ReferenceId" />
+        }
+
+        <form class="form" novalidate @onsubmit="SubmitAsync">
+            <StarRatingInput Id="review-stars" @bind-Value="_stars" Error="@_starsError" />
+            <Field Label="Your review" Id="@TextId" Hint="Shown with your first name." Error="@_textError">
+                <textarea @attributes="context.Attributes" rows="6" maxlength="@MaxLength" required value="@_text"
+                          @oninput="e => _text = e.Value?.ToString() ?? string.Empty"></textarea>
+            </Field>
+            <p class="review-counter">@_text.Length of @MaxLength characters</p>
+            <p class="visually-hidden" role="status">@(MaxLength - _text.Length <= 100 ? $"{MaxLength - _text.Length} characters left" : "")</p>
+            <div class="review-actions">
+                <Button Type="submit" Label="Post review" Busy="_busy" BusyLabel="Posting..." />
+                <a href="bookings">Cancel</a>
+            </div>
+        </form>
+    }
+</div>
+
+@code {
+    /// <summary>What the next page shows once, in the history entry.</summary>
+    public const string PostedState = "review-posted";
+
+    private const int MaxLength = 1000;
+    private const string TextId = "review-text";
+    private const string FirstStarId = "review-stars-1";
+    private const string SummaryId = "review-errors";
+    private const string NotAfterCheckOut = "You can review after check-out.";
+    private const string AlreadyReviewed = "You've already reviewed this stay.";
+    private const string NotFoundText = "We couldn't find this booking.";
+
+    private BookingResult? _booking;
+    private ApiException? _loadError;
+    private ApiException? _sendError;
+    private string? _refusal;
+    private string? _starsError;
+    private string? _textError;
+    private int? _stars;
+    private string _text = "";
+    private bool _loading = true;
+    private bool _busy;
+    private bool _focusSummary;
+    private int? _loadedId;
+    private int _generation;
+
+    [Parameter] public int Id { get; set; }
+
+    private string Anchor(string field) => $"bookings/{Id}/review#{field}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedId == Id) return;
+        _loadedId = Id;
+        (_stars, _text, _starsError, _textError, _sendError, _busy) = (null, "", null, null, null, false);
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusSummary) return;
+
+        _focusSummary = false;
+        await FocusAsync(SummaryId);
+    }
+
+    private async Task LoadAsync()
+    {
+        var generation = ++_generation;
+        _loading = true;
+        _booking = null;
+        _loadError = null;
+        _refusal = null;
+        try
+        {
+            var booking = await Bookings.Get(Id);
+            if (generation != _generation || booking is null) return;
+            _booking = booking;
+            // Whether it has a review already, only the server's answer to the post can say.
+            if (booking.Status != BookingStatus.CheckedOut) _refusal = NotAfterCheckOut;
+        }
+        catch (ApiException e) when (e.Status == HttpStatusCode.NotFound)
+        {
+            if (generation != _generation) return;
+            _refusal = NotFoundText;
+        }
+        catch (ApiException e)
+        {
+            if (generation != _generation) return;
+            _loadError = e;
+        }
+
+        _loading = false;
+    }
+
+    private async Task SubmitAsync()
+    {
+        // A second click or Enter while the first is under way does nothing.
+        if (_busy) return;
+
+        _sendError = null;
+        _starsError = _stars is null ? "Choose a rating from 1 to 5 stars." : null;
+        _textError = string.IsNullOrWhiteSpace(_text) || _text.Length > MaxLength
+            ? "Write your review, up to 1000 characters."
+            : null;
+        if (_starsError is not null || _textError is not null)
+        {
+            _focusSummary = true;
+            return;
+        }
+
+        _busy = true;
+        var generation = _generation;
+        try
+        {
+            // Signed out in another tab: nothing is posted.
+            if (!await Account.EnsureSessionAsync()) return;
+
+            var posted = await Reviews.Add(Id, new ReviewRequest(_stars!.Value, _text));
+            if (posted is null || generation != _generation) return;
+
+            Navigation.NavigateTo("bookings", new NavigationOptions { HistoryEntryState = PostedState });
+        }
+        catch (ApiException e) when (generation == _generation)
+        {
+            if (e.Is(ErrorCodes.AlreadyReviewed)) _refusal = AlreadyReviewed;
+            else if (e.Is(ErrorCodes.NotAllowed)) _refusal = NotAfterCheckOut;
+            else if (e.Status == HttpStatusCode.NotFound) _refusal = NotFoundText;
+            else if (e.Is(ErrorCodes.ValidationFailed))
+            {
+                _starsError = e.FieldErrors.GetValueOrDefault("stars")?.FirstOrDefault();
+                _textError = e.FieldErrors.GetValueOrDefault("text")?.FirstOrDefault();
+                if (_starsError is null && _textError is null) _sendError = e;
+                else _focusSummary = true;
+            }
+            else _sendError = e;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task FocusAsync(string id)
+    {
+        try
+        {
+            await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/HotelManagementSystem.Components/js/hms.js");
+            await module.InvokeVoidAsync("focusById", id);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // Focus is a convenience: the page works without it.
+        }
+    }
+}

@@ -99,6 +99,15 @@
                             {
                                 <p class="room-amenities">@string.Join(", ", room.Amenities)</p>
                             }
+                            @if (room.ReviewCount > 0 && room.AverageRating is { } average)
+                            {
+                                <StarRating Value="average" Text="@Display.Rating(average, room.ReviewCount)" />
+                                <p><a href="@($"rooms/{room.RoomId}/reviews")">Read reviews<span class="visually-hidden">: @room.Name</span></a></p>
+                            }
+                            else
+                            {
+                                <p class="room-facts">No reviews</p>
+                            }
                         </div>
                         <div class="room-price">
                             <p class="room-total">@Display.Money(room.Total, room.Currency)</p>

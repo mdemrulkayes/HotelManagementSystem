@@ -27,6 +27,7 @@ public class Program
         builder.Services.AddScoped(_ => new ProviderProbe(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }));
         builder.Services.AddScoped<ICatalogService, CatalogService>();
         builder.Services.AddScoped<IBookingService, BookingService>();
+        builder.Services.AddScoped<IReviewService, ReviewService>();
         builder.Services.AddSingleton(BookingPolling.Default);
         builder.Services.AddBlazoredLocalStorage();
 

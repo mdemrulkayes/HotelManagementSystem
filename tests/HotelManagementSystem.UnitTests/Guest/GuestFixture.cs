@@ -38,6 +38,7 @@ public abstract class GuestContext : BunitContext
             services.GetRequiredService<NavigationManager>(), JSInterop.JSRuntime));
         Services.AddScoped<ICatalogService, CatalogService>();
         Services.AddScoped<IBookingService, BookingService>();
+        Services.AddScoped<IReviewService, ReviewService>();
         // Quick checks, so that a test sees the whole waiting time of the booking page in milliseconds.
         Services.AddSingleton(new BookingPolling(TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(15)));
     }
