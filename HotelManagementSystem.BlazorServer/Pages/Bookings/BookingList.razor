@@ -81,8 +81,9 @@ else if (_result.TotalCount == 0)
 }
 else
 {
-    <table class="data-table" role="table">
-        <caption id="bookings-caption" class="visually-hidden" tabindex="-1">Bookings, newest first</caption>
+    @* The focus target after paging. Outside the table: a focusable caption is not allowed in role="table". *@
+    <p id="bookings-caption" class="visually-hidden" tabindex="-1">Bookings, newest first</p>
+    <table class="data-table" role="table" aria-labelledby="bookings-caption">
         <thead role="rowgroup">
             <tr role="row">
                 <th scope="col" role="columnheader">Reference</th>

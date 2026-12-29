@@ -73,8 +73,9 @@ else if (_result.TotalCount == 0)
 }
 else
 {
-    <table class="data-table review-table" role="table">
-        <caption id="reviews-caption" class="visually-hidden" tabindex="-1">Reviews, newest first</caption>
+    @* The focus target after paging. Outside the table: a focusable caption is not allowed in role="table". *@
+    <p id="reviews-caption" class="visually-hidden" tabindex="-1">Reviews, newest first</p>
+    <table class="data-table review-table" role="table" aria-labelledby="reviews-caption">
         <thead role="rowgroup">
             <tr role="row">
                 <th scope="col" role="columnheader">Date</th>

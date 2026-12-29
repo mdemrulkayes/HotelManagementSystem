@@ -27,6 +27,7 @@ public sealed class GetBooking(IDbContextFactory<CoreDbContext> contexts, TimePr
             .Select(b => new
             {
                 Booking = b, RoomName = b.Room!.Name, HotelName = b.Room.Hotel!.Name,
+                ReviewStars = db.Reviews.Where(r => r.BookingId == b.Id).Select(r => (int?)r.Stars).FirstOrDefault(),
             }).SingleOrDefaultAsync(ct)
             ?? throw new AppException(ErrorCodes.NotFound, "Booking not found.");
 
@@ -38,6 +39,7 @@ public sealed class GetBooking(IDbContextFactory<CoreDbContext> contexts, TimePr
             live ? DateTime.SpecifyKind(b.HoldExpiresUtc!.Value, DateTimeKind.Utc) : null,
             live ? b.CheckoutUrl : null, b.RoomId, booking.RoomName, booking.HotelName, b.CheckIn, b.CheckOut,
             b.Guests, BookingRules.Nights(b.CheckIn, b.CheckOut), b.NightlyRate, b.Subtotal, b.TaxPercent, b.Tax,
-            b.Total, BookingRules.Currency);
+            b.Total, BookingRules.Currency,
+            ReviewRules.BlockedReason(b.Status, booking.ReviewStars is not null) is null, booking.ReviewStars);
     }
 }

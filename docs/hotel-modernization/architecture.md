@@ -562,7 +562,7 @@ public sealed record CheckoutResult(int BookingId, string Reference, string Paym
 public sealed record BookingResult(int BookingId, string Reference, BookingStatus Status, RefundState RefundState,
     bool PaymentReceived, DateTime? HoldExpiresAt, string? PaymentUrl, int RoomId, string RoomName, string HotelName,
     DateOnly CheckIn, DateOnly CheckOut, int? Guests, int Nights, decimal? NightlyRate, decimal Subtotal,
-    decimal TaxPercent, decimal Tax, decimal Total, string Currency);
+    decimal TaxPercent, decimal Tax, decimal Total, string Currency, bool CanReview, int? ReviewStars);
 
 public sealed record MyBooking(int BookingId, string Reference, int RoomId, string RoomName, string HotelName,
     string? ImageUrl, DateOnly CheckIn, DateOnly CheckOut, int? Guests, int Nights, decimal? NightlyRate,
