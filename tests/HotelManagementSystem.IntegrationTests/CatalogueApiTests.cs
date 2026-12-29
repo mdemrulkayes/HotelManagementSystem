@@ -20,9 +20,29 @@ public sealed class CatalogueApiTests(CatalogueApi catalogue) : IClassFixture<Ca
     private async Task<JsonElement> SearchAsync(string query = "")
     {
         using var client = Anonymous();
-        var result = await (await client.GetAsync("/api/rooms" + query, Token)).JsonAsync();
+        var result = await (await client.GetAsync("/api/rooms" + WithStay(query), Token)).JsonAsync();
         Responses.AssertCamelCase(result);
         return result;
+    }
+
+    /// <summary>A search always names dates and guests (M3-01): one night, one guest where the test does not say.</summary>
+    internal static string WithStay(string query)
+    {
+        var checkIn = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30);
+        if (!query.Contains("checkIn=")) query += $"&checkIn={checkIn:yyyy-MM-dd}&checkOut={checkIn.AddDays(1):yyyy-MM-dd}";
+        if (!query.Contains("guests=")) query += "&guests=1";
+        return "?" + query.TrimStart('?', '&');
+    }
+
+    [Fact]
+    public async Task M3_01_a_search_without_dates_and_guests_is_refused_naming_every_field()
+    {
+        using var client = Anonymous();
+
+        var problem = await (await client.GetAsync("/api/rooms", Token)).ProblemAsync(HttpStatusCode.BadRequest, "validation_failed");
+
+        Assert.Equal(["checkIn", "checkOut", "guests"],
+            problem.GetProperty("errors").EnumerateObject().Select(e => e.Name).Order(StringComparer.Ordinal));
     }
 
     private static string[] Names(JsonElement result) => result.GetProperty("rooms").GetProperty("items")
@@ -95,7 +115,7 @@ public sealed class CatalogueApiTests(CatalogueApi catalogue) : IClassFixture<Ca
         Assert.Equal("Qa Suite", alpha.GetProperty("typeName").GetString());
         Assert.Equal(["Qa Pool", "Qa Wifi"], alpha.GetProperty("amenities").EnumerateArray().Select(a => a.GetString()));
         Assert.Equal(4, alpha.GetProperty("occupancy").GetInt32());
-        // Without dates: one night at 200 plus 10 % tax. Money is a JSON number.
+        // One night at 200 plus 10 % tax. Money is a JSON number.
         Assert.Equal(JsonValueKind.Number, alpha.GetProperty("nightlyRate").ValueKind);
         Assert.Equal(1, alpha.GetProperty("nights").GetInt32());
         Assert.Equal(200m, alpha.GetProperty("nightlyRate").GetDecimal());
@@ -244,7 +264,7 @@ public sealed class CatalogueApiTests(CatalogueApi catalogue) : IClassFixture<Ca
         new("checkOut=2031-05-01", "checkIn"),
         new("checkIn=2031-05-03&checkOut=2031-05-03", "checkOut"),
         new("checkIn=2031-05-03&checkOut=2031-05-01", "checkOut"),
-        new("checkIn=2001-05-03&checkOut=2001-05-05", "checkIn"),
+        new("checkIn=2001-05-03&checkOut=2001-05-05&guests=1", "checkIn"),
         new(string.Join('&', Enumerable.Range(1, 51).Select(i => $"amenityIds={i}")), "amenityIds"),
     ];
 

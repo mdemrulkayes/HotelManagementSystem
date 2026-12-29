@@ -33,7 +33,7 @@ public sealed class ImageServingTests(CatalogueApi catalogue) : IClassFixture<Ca
     public async Task M5_14_the_address_in_a_room_is_one_that_the_api_serves()
     {
         using var client = catalogue.Api.CreateHttpsClient();
-        var search = await (await client.GetAsync($"/api/rooms?hotelId={catalogue.HarbourHotel}", Token)).JsonAsync();
+        var search = await (await client.GetAsync("/api/rooms" + CatalogueApiTests.WithStay($"?hotelId={catalogue.HarbourHotel}"), Token)).JsonAsync();
         var address = search.GetProperty("rooms").GetProperty("items").EnumerateArray()
             .Single(r => r.GetProperty("roomId").GetInt32() == catalogue.Gamma).GetProperty("imageUrl").GetString()!;
 

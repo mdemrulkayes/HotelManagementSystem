@@ -67,10 +67,10 @@ public sealed class CatalogueApi(SqlServerFixture server) : IAsyncLifetime
             DECLARE @i int = 1;
             WHILE @i <= @count
             BEGIN
-                INSERT INTO HotelRooms (Name, NormalizedName, Occupancy, RegularRate, Details, SqrFt, IsActive, IsBooked,
+                INSERT INTO HotelRooms (Name, NormalizedName, Occupancy, RegularRate, Details, SqrFt, IsActive,
                     IsDeleted, CreatedDate, UpdatedDate, DeletedDate, HotelId, RoomTypeId)
                 VALUES (CONCAT(N'Qa Crowd ', RIGHT(CONCAT('000', @i), 3)), CONCAT(N'QA CROWD ', RIGHT(CONCAT('000', @i), 3)),
-                    2, 300 + @i, N'Crowd', 100, 1, 0, 0, SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME(), @hotel, @type);
+                    2, 300 + @i, N'Crowd', 100, 1, 0, SYSUTCDATETIME(), SYSUTCDATETIME(), SYSUTCDATETIME(), @hotel, @type);
                 SET @i += 1;
             END
             """, ("@count", ManyRooms), ("@hotel", CrowdHotel), ("@type", SingleType));
@@ -110,10 +110,10 @@ public sealed class CatalogueApi(SqlServerFixture server) : IAsyncLifetime
         string[] images, bool active = true, bool deleted = false)
     {
         var id = await Database.ScalarAsync<int>(ConnectionString, """
-            INSERT INTO HotelRooms (Name, NormalizedName, Occupancy, RegularRate, Details, SqrFt, IsActive, IsBooked,
+            INSERT INTO HotelRooms (Name, NormalizedName, Occupancy, RegularRate, Details, SqrFt, IsActive,
                 IsDeleted, CreatedDate, UpdatedDate, DeletedDate, HotelId, RoomTypeId)
             OUTPUT INSERTED.Id
-            VALUES (@n, UPPER(@n), @occ, @rate, N'Details of ' + @n, 250.5, @active, 0, @deleted, SYSUTCDATETIME(),
+            VALUES (@n, UPPER(@n), @occ, @rate, N'Details of ' + @n, 250.5, @active, @deleted, SYSUTCDATETIME(),
                 SYSUTCDATETIME(), SYSUTCDATETIME(), @hotel, @type)
             """, ("@n", name), ("@occ", occupancy), ("@rate", rate), ("@active", active), ("@deleted", deleted),
             ("@hotel", hotel), ("@type", type));
