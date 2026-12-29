@@ -51,7 +51,8 @@
     {
         if (Busy) return;
 
-        _errors = Stay.Validate();
+        // Without a hotel the earliest today of all hotels; unknown when they did not load: then the server decides.
+        _errors = Stay.Validate(Min ?? Options?.Hotels.Select(h => (DateOnly?)h.HotelToday).Min());
         if (_errors.Count > 0) return;
 
         await OnSearch.InvokeAsync();

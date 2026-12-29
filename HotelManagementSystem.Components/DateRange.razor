@@ -36,7 +36,7 @@
 
     private string Summary => _moved ?? (CheckIn is null || CheckOut is null
         ? "Choose your dates."
-        : Nights < 1 ? "Check-out must be after check-in." : Nights == 1 ? "1 night" : $"{Nights} nights");
+        : Nights < 1 ? (CheckOutError is null ? "Check-out must be after check-in." : "") : Nights == 1 ? "1 night" : $"{Nights} nights");
 
     private static string? Iso(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

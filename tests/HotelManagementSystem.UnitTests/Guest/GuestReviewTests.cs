@@ -24,7 +24,8 @@ public class GuestReviewTests : GuestContext
 
     private static BookingResult Booking(BookingStatus status = BookingStatus.CheckedOut) =>
         new(7, "HB-000007", status, RefundState.None, true, null, null, 2, "Sea View 2", "Harbour Hotel",
-            new DateOnly(2027, 1, 5), new DateOnly(2027, 1, 8), 2, 3, 120.50m, 361.50m, 10m, 36.15m, 397.65m, "USD");
+            new DateOnly(2027, 1, 5), new DateOnly(2027, 1, 8), 2, 3, 120.50m, 361.50m, 10m, 36.15m, 397.65m, "USD",
+            CanReview: status == BookingStatus.CheckedOut);
 
     private static ReviewItem Item(int id = 1, string text = "Lovely stay.", int stars = 4) =>
         new(id, "Ann", stars, text, new DateTime(2027, 1, 9, 12, 0, 0, DateTimeKind.Utc));

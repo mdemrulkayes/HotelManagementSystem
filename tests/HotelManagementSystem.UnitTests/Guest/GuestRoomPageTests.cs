@@ -15,6 +15,7 @@ namespace HotelManagementSystem.UnitTests.Guest;
 public class GuestRoomPageTests : GuestContext
 {
     private const string Stay = "?checkIn=2027-01-20&checkOut=2027-01-23&guests=2";
+    private const string FromHotelSearch = Stay + "&hotelId=1";
 
     private NavigationManager Navigation => Services.GetRequiredService<NavigationManager>();
 
@@ -208,7 +209,7 @@ public class GuestRoomPageTests : GuestContext
     [Fact]
     public async Task Checkout_WhenTheRoomWasTaken_SaysSo_RefreshesThePrice_AndLinksToResultsWithTheSameDates()
     {
-        var page = await OpenAsync();
+        var page = await OpenAsync(FromHotelSearch);
         Api.On("POST /api/bookings", HttpStatusCode.Conflict, new { code = "room_unavailable", detail = "taken" });
         Api.On("GET /api/rooms/2/quote", HttpStatusCode.OK, QuoteOf(available: false));
 
@@ -316,7 +317,7 @@ public class GuestRoomPageTests : GuestContext
     [Fact]
     public async Task Room_BackLink_KeepsTheDatesGuestsAndHotel()
     {
-        var page = await OpenAsync();
+        var page = await OpenAsync(FromHotelSearch);
 
         Assert.Equal("rooms?hotelId=1&checkIn=2027-01-20&checkOut=2027-01-23&guests=2", page.Find(".back-link").GetAttribute("href"));
     }
@@ -324,7 +325,7 @@ public class GuestRoomPageTests : GuestContext
     [Fact]
     public async Task Room_BackLink_AlsoKeepsTypeRateAndAmenityFilters()
     {
-        var page = await OpenAsync(Stay + "&typeId=6&maxRate=150&amenityIds=2&amenityIds=3");
+        var page = await OpenAsync(FromHotelSearch + "&typeId=6&maxRate=150&amenityIds=2&amenityIds=3");
 
         Assert.Equal("rooms?hotelId=1&checkIn=2027-01-20&checkOut=2027-01-23&guests=2&typeId=6&maxRate=150&amenityIds=2&amenityIds=3",
             page.Find(".back-link").GetAttribute("href"));

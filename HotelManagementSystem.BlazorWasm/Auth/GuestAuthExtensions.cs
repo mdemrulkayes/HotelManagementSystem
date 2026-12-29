@@ -41,6 +41,10 @@ public static class GuestAuthExtensions
                     options.ProviderOptions.DefaultScopes.Add(scope);
                 options.UserOptions.NameClaim = "name";
             });
+            // The last registration wins: the library's own service, with a failed return reported as one.
+            services.AddScoped<IRemoteAuthenticationService<RemoteAuthenticationState>>(scope => new SignInCallback(
+                (IRemoteAuthenticationService<RemoteAuthenticationState>)scope
+                    .GetRequiredService<AuthenticationStateProvider>()));
         }
         else
         {

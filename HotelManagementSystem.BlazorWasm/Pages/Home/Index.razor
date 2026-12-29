@@ -1,6 +1,7 @@
 @page "/"
 @inject ICatalogService Catalog
 @inject NavigationManager Navigation
+@inject TimeProvider Clock
 @using Common.Contracts.Catalog
 
 <PageTitle>Find a room - Hotel Reservations</PageTitle>
@@ -43,6 +44,12 @@
         {
             // The search still works: the server answers what is wrong with the dates.
             _optionsFailed = true;
+            // The hotel's own today is not known, so the browser's stands in for it.
+            if (_stay.CheckIn is null && _stay.CheckOut is null)
+            {
+                _stay.CheckIn = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+                _stay.CheckOut = _stay.CheckIn.Value.AddDays(1);
+            }
         }
     }
 

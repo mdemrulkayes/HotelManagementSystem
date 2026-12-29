@@ -134,8 +134,8 @@
             var booking = await Bookings.Get(Id);
             if (generation != _generation || booking is null) return;
             _booking = booking;
-            // Whether it has a review already, only the server's answer to the post can say.
-            if (booking.Status != BookingStatus.CheckedOut) _refusal = NotAfterCheckOut;
+            if (booking.ReviewStars is not null) _refusal = AlreadyReviewed;
+            else if (!booking.CanReview) _refusal = NotAfterCheckOut;
         }
         catch (ApiException e) when (e.Status == HttpStatusCode.NotFound)
         {

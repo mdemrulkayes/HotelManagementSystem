@@ -51,7 +51,7 @@ public sealed class SignInService(GuestSignInConfig setup, NavigationManager nav
         if (provider.Key != Current?.Key)
         {
             // A full load: the next start reads the stored key and sets the library up for this provider.
-            navigation.NavigateTo(Href(providerKey, returnUrl, register), forceLoad: true);
+            navigation.NavigateTo(Href(providerKey, returnUrl, register), forceLoad: true, replace: true);
             return true;
         }
 
@@ -63,8 +63,24 @@ public sealed class SignInService(GuestSignInConfig setup, NavigationManager nav
         if (register && provider.SupportsRegistration)
             request.TryAddAdditionalParameter("prompt", "create");
 
+        ReplaceNextEntry();
         navigation.NavigateToLogin("authentication/login", request);
         return true;
+    }
+
+    // NavigateToLogin always adds a history entry. The page that starts the sign-in must not stay behind it, or Back
+    // from the provider would open it again and be sent forward once more.
+    private void ReplaceNextEntry()
+    {
+        IDisposable? registration = null;
+        registration = navigation.RegisterLocationChangingHandler(context =>
+        {
+            registration!.Dispose();
+            context.PreventNavigation();
+            navigation.NavigateTo(context.TargetLocation,
+                new NavigationOptions { ReplaceHistoryEntry = true, HistoryEntryState = context.HistoryEntryState });
+            return ValueTask.CompletedTask;
+        });
     }
 
     /// <summary>Ends the app session and the provider session.</summary>

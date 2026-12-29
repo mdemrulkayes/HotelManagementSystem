@@ -95,7 +95,7 @@ else
 
             <div class="form">
                 <DateRange CheckIn="_stay.CheckIn" CheckOut="_stay.CheckOut" Min="_info.HotelToday"
-                           CheckInChanged="OnCheckInChanged" CheckOutChanged="OnCheckOutChanged"
+                           CheckInChanged="OnCheckInChanged" CheckOutChanged="OnCheckOutChanged" HideLegend="true"
                            CheckInError="@FieldError("checkIn")" CheckOutError="@FieldError("checkOut")" />
                 <Field Label="Guests" Id="guests" Error="@FieldError("guests")">
                     <input @attributes="context.Attributes" type="number" min="1" max="@_info.Occupancy" step="1" inputmode="numeric"
@@ -112,7 +112,20 @@ else
                 }
                 else if (_quote is { ActiveHold: { } hold })
                 {
-                    <Banner Tone="Tone.Info" Text="@($"You're already holding this room until {Display.Instant(hold.HoldExpiresAt, Clock)}.")" />
+                    var until = $"You're already holding this room until {Display.Instant(hold.HoldExpiresAt, Clock)}.";
+                    @if (_heldGuests is { } held && held != _stay.GuestCount)
+                    {
+                        <div id="held-guests">
+                            <Banner Tone="Tone.Warning" Title="@($"Your held booking is for {Display.Count(held, "guest")}.")"
+                                    Text="@($"{until} Resuming payment keeps {Display.Count(held, "guest")}. To change that, release the room first.")">
+                                <Action><a class="btn btn-secondary" href="@($"booking/{hold.BookingId}")">Go to that booking</a></Action>
+                            </Banner>
+                        </div>
+                    }
+                    else
+                    {
+                        <Banner Tone="Tone.Info" Text="@until" />
+                    }
                 }
 
                 @if (_quote is { } quote && !quote.Available)
@@ -142,7 +155,7 @@ else
 
                 <Button Type="button" Label="@(_quote?.ActiveHold is not null ? "Resume payment" : "Continue to payment")" Block="true"
                         Busy="_busy" BusyLabel="Opening payment..." Disabled="!CanPay" OnClick="_ => CheckoutAsync()"
-                        aria-describedby="@(_quote is { Available: false } ? "unavailable-note" : null)" />
+                        aria-describedby="@PayNote" />
             </div>
         </section>
 
@@ -176,6 +189,8 @@ else
     private StayForm _stay = new();
     private Quote? _quote;
     private ApiException? _quoteError;
+    /// <summary>The guests of the caller's own hold, which resuming keeps whatever the form says.</summary>
+    private int? _heldGuests;
     private IReadOnlyDictionary<string, string[]> _fieldErrors = new Dictionary<string, string[]>();
     private List<string> _images = [];
     private ApiException? _loadError;
@@ -191,6 +206,7 @@ else
     [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutText { get; set; }
     [SupplyParameterFromQuery(Name = "guests")] public string? GuestsText { get; set; }
     // Only carried back to the results; the room page itself does not use them.
+    [SupplyParameterFromQuery(Name = "hotelId")] public string? HotelIdText { get; set; }
     [SupplyParameterFromQuery(Name = "typeId")] public string? TypeIdText { get; set; }
     [SupplyParameterFromQuery(Name = "maxRate")] public string? MaxRateText { get; set; }
     [SupplyParameterFromQuery(Name = "amenityIds")] public string[]? AmenityIdTexts { get; set; }
@@ -201,14 +217,19 @@ else
         get
         {
             var stay = _stay.Clone();
-            stay.HotelId = _info?.HotelId;
+            // The hotel the guest searched for, which may be none: not the hotel of this room.
+            stay.HotelId = int.TryParse(HotelIdText, NumberStyles.None, CultureInfo.InvariantCulture, out var hotel) ? hotel : null;
             var filters = new List<KeyValuePair<string, string>>();
             if (!string.IsNullOrWhiteSpace(TypeIdText)) filters.Add(new("typeId", TypeIdText.Trim()));
             if (!string.IsNullOrWhiteSpace(MaxRateText)) filters.Add(new("maxRate", MaxRateText.Trim()));
             foreach (var id in AmenityIdTexts ?? []) filters.Add(new("amenityIds", id));
-            return stay.Link("rooms", withHotel: _info is not null, extra: filters);
+            return stay.Link("rooms", withHotel: true, extra: filters);
         }
     }
+
+    private string? PayNote => _quote is { Available: false } ? "unavailable-note"
+        : _quote?.ActiveHold is not null && _heldGuests is { } held && held != _stay.GuestCount ? "held-guests"
+        : null;
 
     private bool CanPay => !_busy && _fieldErrors.Count == 0 && _quote is { Available: true } quote && SameStay(quote);
 
@@ -331,7 +352,10 @@ else
         try
         {
             var quote = await Catalog.GetQuote(Id, new StayQuery(_stay.CheckIn, _stay.CheckOut, _stay.GuestCount));
+            // Read before the price is shown, so that payment cannot be resumed without the note.
+            var held = quote?.ActiveHold is { } hold ? await HeldGuestsAsync(hold.BookingId) : null;
             if (generation != _quoteGeneration) return;
+            _heldGuests = held;
             _quote = quote;
         }
         catch (ApiException e) when (e.Is(ErrorCodes.ValidationFailed))
@@ -349,6 +373,18 @@ else
         {
             if (generation != _quoteGeneration) return;
             _quoteError = e;
+        }
+    }
+
+    private async Task<int?> HeldGuestsAsync(int bookingId)
+    {
+        try
+        {
+            return (await Bookings.Get(bookingId))?.Guests;
+        }
+        catch (ApiException)
+        {
+            return null; // The price and the hold are still true without it.
         }
     }
 
