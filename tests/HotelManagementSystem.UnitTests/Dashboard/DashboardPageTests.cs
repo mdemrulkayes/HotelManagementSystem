@@ -293,7 +293,7 @@ public sealed class DashboardPageTests : AdminTestBase
 
         var banner = page.Find(".banner-warning");
         Assert.Contains(text, Text(banner));
-        Assert.Equal("bookings", banner.QuerySelector("a")!.GetAttribute("href"));
+        Assert.Equal("bookings?emailFailed=true", banner.QuerySelector("a")!.GetAttribute("href"));
         Assert.Equal("View bookings", banner.QuerySelector("a")!.TextContent);
     }
 
@@ -336,7 +336,7 @@ public sealed class DashboardPageTests : AdminTestBase
     public void The_navigation_offers_the_dashboard_to_an_admin_only()
     {
         var admin = Render<NavMenu>(p => p.AddCascadingValue(Task.FromResult(new Microsoft.AspNetCore.Components.Authorization.AuthenticationState(FakeState.Principal(AppRoles.Admin)))));
-        Assert.Equal(["", "hotel-rooms", "hotels", "types-and-amenities", "profile"],
+        Assert.Equal(["", "hotel-rooms", "bookings", "reviews", "hotels", "types-and-amenities", "profile"],
             admin.Find(".sidebar nav").QuerySelectorAll("a").Select(a => a.GetAttribute("href")));
         Assert.Equal("Dashboard", admin.Find(".sidebar nav a").TextContent);
 

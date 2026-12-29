@@ -32,7 +32,7 @@ public sealed class AccessTests : BunitContext
     private const string SignOutPage = "/logout";
 
     /// <summary>Hotels, room types and amenities are for an Admin only (requirements section 4).</summary>
-    private static readonly string[] AdminOnlyRoutes = ["/hotels", "/hotels/create", "/hotels/edit/{Id:int}", "/types-and-amenities"];
+    private static readonly string[] AdminOnlyRoutes = ["/hotels", "/hotels/create", "/hotels/edit/{Id:int}", "/types-and-amenities", "/bookings", "/bookings/{Id:int}", "/reviews"];
 
     /// <summary>Every routable page of the admin site, so that a new one is covered without being listed.</summary>
     private static readonly IReadOnlyList<(Type Page, string Template)> Pages = typeof(Program).Assembly.GetTypes()
@@ -211,7 +211,7 @@ public sealed class AccessTests : BunitContext
 
         var navigation = page.Find(".sidebar nav");
         string[] expected = role == AppRoles.Admin
-            ? ["", "hotel-rooms", "hotels", "types-and-amenities", "profile"]
+            ? ["", "hotel-rooms", "bookings", "reviews", "hotels", "types-and-amenities", "profile"]
             : ["hotel-rooms", "profile"];
         Assert.Equal(expected, navigation.QuerySelectorAll("a").Select(a => a.GetAttribute("href")));
         Assert.Equal("/auth/signout", navigation.QuerySelector("form")!.GetAttribute("action"));

@@ -1,0 +1,330 @@
+@page "/bookings"
+@attribute [Authorize(Roles = "User,Developer")]
+@implements IDisposable
+@inject IBookingService Bookings
+@inject NavigationManager Navigation
+@inject TimeProvider Clock
+@inject IJSRuntime Js
+@using System.Globalization
+@using Microsoft.JSInterop
+@using Common.Contracts.Shared
+
+<PageTitle>My bookings - Hotel Reservations</PageTitle>
+
+<PageHeader Title="My bookings" />
+
+@if (_notice is { } notice)
+{
+    <Banner Tone="notice.Tone" Assertive="@(notice.Tone != Tone.Success)" Text="@notice.Text"
+            OnDismiss="@(notice.Tone == Tone.Success ? EventCallback.Factory.Create(this, () => _notice = null) : default)" />
+}
+
+<div aria-busy="@(_loading ? "true" : null)">
+    @if (_sessionEnded)
+    {
+        <h2 class="visually-hidden">Session ended</h2>
+    }
+    else if (_error is not null)
+    {
+        <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" OnRetry="LoadAsync" />
+    }
+    else if (_result is null)
+    {
+        <LoadingState What="your bookings" OnRetry="LoadAsync">
+            @for (var i = 0; i < 3; i++)
+            {
+                <div class="room-row">
+                    <div class="skeleton arch arch-card"></div>
+                    <div>
+                        <div class="skeleton skeleton-title"></div>
+                        <div class="skeleton skeleton-line"></div>
+                    </div>
+                </div>
+            }
+        </LoadingState>
+    }
+    else if (_result.TotalCount == 0)
+    {
+        <EmptyState Title="You have no bookings yet.">
+            <a class="btn btn-primary" href="rooms">Find a room</a>
+        </EmptyState>
+    }
+    else if (_result.Items.Count == 0)
+    {
+        <EmptyState Title="There are no bookings on this page.">
+            <a class="btn btn-primary" href="bookings">Show the first page</a>
+        </EmptyState>
+    }
+    else
+    {
+        <ul class="room-list booking-list">
+            @foreach (var b in _result.Items)
+            {
+                <li class="room-row booking-row" @key="b.BookingId">
+                    <RoomImage Src="@b.ImageUrl" RoomName="@b.RoomName" Alt="" />
+                    <div class="room-text">
+                        <h2 id="@($"booking-{b.BookingId}")" tabindex="-1">@b.RoomName, @b.HotelName</h2>
+                        <p>
+                            <span class="badge badge-@StatusTone(b.Status)">@StatusLabel(b.Status)</span>
+                            @if (RefundLabel(b.RefundState) is { } refund)
+                            {
+                                <span class="badge badge-@RefundTone(b.RefundState)">@refund</span>
+                            }
+                        </p>
+                        <p class="room-facts">@Display.Date(b.CheckIn) to @Display.Date(b.CheckOut)@(b.Guests is { } g ? ", " + Display.Count(g, "guest") : "")</p>
+                        <p class="room-facts">Booking @b.Reference</p>
+                        @if (b.RefundState == RefundState.Pending)
+                        {
+                            <Button Variant="ButtonVariant.Link" Label="Refresh" Busy="_loading" BusyLabel="Refreshing..." OnClick="_ => RefreshAsync()" />
+                        }
+                        @if (b.CanReview)
+                        {
+                            <p class="booking-review">
+                                <a class="btn btn-secondary" href="@($"bookings/{b.BookingId}/review")">Write a review<span class="visually-hidden">: @b.RoomName, @Display.Date(b.CheckIn)</span></a>
+                            </p>
+                        }
+                        else if (b.ReviewStars is { } stars)
+                        {
+                            <p class="booking-review">You reviewed this stay (@stars of 5)</p>
+                        }
+                    </div>
+                    <div class="room-price">
+                        <Folio Compact="true" Nights="b.Nights" NightlyRate="b.NightlyRate" Subtotal="b.Subtotal"
+                               TaxPercent="b.TaxPercent" Tax="b.Tax" Total="b.Total" Currency="@b.Currency" />
+                        @if (b.Status == BookingStatus.Pending && b.HoldExpiresAt is { } until)
+                        {
+                            <p>Held until @Display.Instant(until, Clock)</p>
+                            <a class="btn btn-primary" href="@ResumeLink(b)">Resume payment<span class="visually-hidden">: @b.RoomName, @Display.Date(b.CheckIn)</span></a>
+                        }
+                        else if (b.CanCancel)
+                        {
+                            <p>Cancel free until @Display.Date(b.CancelByDate)</p>
+                            <Button Variant="ButtonVariant.Secondary" Disabled="_working" OnClick="_ => Ask(b)">
+                                Cancel booking<span class="visually-hidden">: @b.RoomName, @Display.Date(b.CheckIn)</span>
+                            </Button>
+                        }
+                        else if (b.Status == BookingStatus.Confirmed)
+                        {
+                            <p>@(b.CancelBlockedReason ?? $"Online cancellation closed on {Display.Date(b.CancelByDate)}. Contact the hotel.")</p>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+        <Pagination Page="_result.Page" PageSize="_result.PageSize" TotalCount="_result.TotalCount" Label="Booking pages"
+                    OnPageChanged="GoToPage" />
+    }
+</div>
+
+<Dialog Open="_target is not null" Title="Cancel this booking?" ConfirmLabel="Cancel booking" CancelLabel="Keep booking"
+        Danger="true" Busy="_working" BusyLabel="Cancelling..." Error="@_dialogError" OnConfirm="ConfirmAsync" OnCancel="Close">
+    @if (_target is { } t)
+    {
+        <p>@t.RoomName, @Display.Date(t.CheckIn) to @Display.Date(t.CheckOut). We'll refund @Display.Money(t.Total, t.Currency) to your card.</p>
+    }
+</Dialog>
+
+@code {
+    private sealed record Notice(Tone Tone, string Text);
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private PagedResult<MyBooking>? _result;
+    private ApiException? _error;
+    private Notice? _notice;
+    private MyBooking? _target;
+    private string? _dialogError;
+    private bool _loading;
+    private bool _working;
+    private bool _sessionEnded;
+    private int? _focusRow;
+    private int _generation;
+    private string? _loadedPage;
+
+    [SupplyParameterFromQuery(Name = "page")] public string? PageText { get; set; }
+
+    private int PageNumber => int.TryParse(PageText, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1 ? n : 1;
+
+    protected override void OnInitialized()
+    {
+        if (Navigation.HistoryEntryState == WriteReview.PostedState)
+            _notice = new Notice(Tone.Success, "Review posted.");
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PageText == _loadedPage && _result is not null) return;
+        _loadedPage = PageText;
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusRow is not { } id) return;
+
+        _focusRow = null;
+        try
+        {
+            // The shared script of the component library: focuses the row heading by its id.
+            await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/HotelManagementSystem.Components/js/hms.js");
+            await module.InvokeVoidAsync("focusById", $"booking-{id}");
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // Focus is a convenience: the page works without it.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var generation = ++_generation;
+        _loading = true;
+        _error = null;
+        _result = null;
+        try
+        {
+            var result = await Bookings.List(PageNumber);
+            if (generation != _generation) return;
+            if (result is null) _sessionEnded = true;
+            else _result = result;
+        }
+        catch (ApiException e)
+        {
+            if (generation != _generation) return;
+            _error = e;
+        }
+
+        _loading = false;
+    }
+
+    /// <summary>Reloads the list in place: the rows stay on screen while the server answers.</summary>
+    private async Task RefreshAsync()
+    {
+        if (_loading) return;
+
+        var generation = ++_generation;
+        _loading = true;
+        try
+        {
+            var result = await Bookings.List(PageNumber);
+            if (generation != _generation) return;
+            if (result is null) _sessionEnded = true;
+            else _result = result;
+        }
+        catch (ApiException e)
+        {
+            if (generation != _generation) return;
+            _notice = new Notice(Tone.Danger, e.Message);
+        }
+
+        _loading = false;
+    }
+
+    private void GoToPage(int page) =>
+        Navigation.NavigateTo(page > 1 ? $"bookings?page={page}" : "bookings");
+
+    private void Ask(MyBooking booking)
+    {
+        if (_working) return;
+
+        _target = booking;
+        _dialogError = null;
+        _notice = null;
+    }
+
+    private void Close()
+    {
+        if (_working) return;
+
+        _target = null;
+        _dialogError = null;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        // A second click while the first is under way does nothing.
+        if (_working || _target is not { } target) return;
+
+        _working = true;
+        _dialogError = null;
+        try
+        {
+            var updated = await Bookings.Cancel(target.BookingId);
+            if (updated is null)
+            {
+                _target = null;
+                _sessionEnded = true;
+                return;
+            }
+
+            if (_result is not null)
+                _result = _result with { Items = [.. _result.Items.Select(b => b.BookingId == updated.BookingId ? updated : b)] };
+            _target = null;
+            _notice = new Notice(Tone.Success, "Booking cancelled. Your refund is in progress.");
+            _focusRow = updated.BookingId;
+        }
+        catch (ApiException e) when (e.Is(ErrorCodes.StatusChanged) || e.Is(ErrorCodes.NotAllowed) || e.Is(ErrorCodes.NotFound))
+        {
+            // Someone or something else changed it: show what is true now, and say so.
+            _target = null;
+            _notice = new Notice(Tone.Warning, e.Is(ErrorCodes.StatusChanged)
+                ? $"This booking changed while you were looking. It's now {(e.CurrentStatus is { } s ? StatusLabel(s).ToLowerInvariant() : "different")}."
+                : e.Is(ErrorCodes.NotFound) ? "We couldn't find this booking." : e.Message);
+            _working = false;
+            await RefreshAsync();
+            _focusRow = target.BookingId;
+            return;
+        }
+        catch (ApiException e)
+        {
+            _dialogError = e.Message;
+        }
+        finally
+        {
+            _working = false;
+        }
+    }
+
+    private static string ResumeLink(MyBooking b) =>
+        new StayForm { CheckIn = b.CheckIn, CheckOut = b.CheckOut, Guests = b.Guests?.ToString(CultureInfo.InvariantCulture) }
+            .Link($"rooms/{b.RoomId}");
+
+    private static string StatusLabel(BookingStatus status) => status switch
+    {
+        BookingStatus.Pending => "Awaiting payment",
+        BookingStatus.Confirmed => "Confirmed",
+        BookingStatus.CheckedIn => "Checked in",
+        BookingStatus.CheckedOut => "Completed",
+        BookingStatus.Cancelled => "Cancelled",
+        _ => "Not completed"
+    };
+
+    private static string StatusTone(BookingStatus status) => status switch
+    {
+        BookingStatus.Pending => "warning",
+        BookingStatus.Confirmed => "success",
+        BookingStatus.CheckedIn => "info",
+        _ => "neutral"
+    };
+
+    private static string? RefundLabel(RefundState state) => state switch
+    {
+        RefundState.Pending => "Refund in progress",
+        RefundState.Refunded => "Refunded",
+        RefundState.Failed => "Refund delayed",
+        _ => null
+    };
+
+    private static string RefundTone(RefundState state) => state switch
+    {
+        RefundState.Pending => "warning",
+        RefundState.Refunded => "info",
+        _ => "danger"
+    };
+
+    public void Dispose()
+    {
+        _generation++;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

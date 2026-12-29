@@ -36,9 +36,11 @@ public abstract class GuestContext : BunitContext
         Services.AddScoped<GuestAccount>();
         Services.AddScoped(services => new SignInService(SignInSetup,
             services.GetRequiredService<NavigationManager>(), JSInterop.JSRuntime));
-        Services.AddScoped<IHotelRoomService, HotelRoomService>();
         Services.AddScoped<ICatalogService, CatalogService>();
-        Services.AddScoped<IStripePaymentService, StripePaymentService>();
+        Services.AddScoped<IBookingService, BookingService>();
+        Services.AddScoped<IReviewService, ReviewService>();
+        // Quick checks, so that a test sees the whole waiting time of the booking page in milliseconds.
+        Services.AddSingleton(new BookingPolling(TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(15)));
     }
 
     internal FakeAuthState Auth { get; } = new();
@@ -112,6 +114,29 @@ internal sealed class FakeApi : HttpMessageHandler
 
     public void On(string route, HttpStatusCode status, object? body) => _routes[route] = () => Respond(status, body);
 
+    /// <summary>One answer after the other, the last one for every call after that.</summary>
+    public void OnSequence(string route, params (HttpStatusCode Status, object? Body)[] answers)
+    {
+        var next = 0;
+        _routes[route] = () =>
+        {
+            var answer = answers[Math.Min(Interlocked.Increment(ref next) - 1, answers.Length - 1)];
+            return Respond(answer.Status, answer.Body);
+        };
+    }
+
+    /// <summary>Holds the answer of a route until the returned source is completed.</summary>
+    public TaskCompletionSource Hold(string route)
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _gates[route] = gate;
+        return gate;
+    }
+
+    public int CallCount(string route) => Calls.Count(c => string.Equals(c.Route, route, StringComparison.OrdinalIgnoreCase));
+
+    private readonly Dictionary<string, TaskCompletionSource> _gates = new(StringComparer.OrdinalIgnoreCase);
+
     public void Fail(string route) => _routes[route] = () => throw new HttpRequestException("secret socket detail");
 
     public static HttpResponseMessage Respond(HttpStatusCode status, object? body) => new(status)
@@ -126,6 +151,9 @@ internal sealed class FakeApi : HttpMessageHandler
         var sent = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
         Addresses.Add(request.RequestUri.PathAndQuery);
         Calls.Add((route, request.Headers.Authorization?.Parameter, sent));
+
+        if (_gates.TryGetValue(route, out var gate))
+            await gate.Task.WaitAsync(cancellationToken);
 
         return _routes.TryGetValue(route, out var answer)
             ? answer()

@@ -22,8 +22,8 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live", Token)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready", Token)).StatusCode);
-        var rooms = await (await client.GetAsync("/api/hotelrooms", Token)).JsonAsync();
-        Assert.Equal(0, rooms.GetArrayLength());
+        var rooms = await (await client.GetAsync("/api/rooms?checkIn=2031-05-01&checkOut=2031-05-03&guests=1", Token)).JsonAsync();
+        Assert.Equal(0, rooms.GetProperty("rooms").GetProperty("totalCount").GetInt32());
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
     {
         using var client = fresh.Api.CreateHttpsClient();
 
-        var result = await (await client.GetAsync("/api/rooms", Token)).JsonAsync();
+        var result = await (await client.GetAsync("/api/rooms?checkIn=2031-05-01&checkOut=2031-05-03&guests=1", Token)).JsonAsync();
         var options = await (await client.GetAsync("/api/search-options", Token)).JsonAsync();
 
         Assert.False(result.GetProperty("anyRoomsExist").GetBoolean());
@@ -44,10 +44,13 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
     [InlineData("GET", "/api/me")]
     [InlineData("PUT", "/api/me/phone")]
     [InlineData("GET", "/api/rooms/1")]
-    [InlineData("GET", "/api/hotelrooms/1")]
-    [InlineData("POST", "/api/roomorder")]
-    [InlineData("POST", "/api/roomorder/1/verify")]
-    [InlineData("POST", "/api/stripepayment")]
+    [InlineData("GET", "/api/rooms/1/quote?checkIn=2031-05-01&checkOut=2031-05-03&guests=1")]
+    [InlineData("POST", "/api/bookings")]
+    [InlineData("GET", "/api/bookings")]
+    [InlineData("GET", "/api/bookings/1")]
+    [InlineData("POST", "/api/bookings/1/check-payment")]
+    [InlineData("POST", "/api/bookings/1/abandon")]
+    [InlineData("POST", "/api/bookings/1/cancel")]
     public async Task ID_03_a_protected_endpoint_refuses_every_bad_token_as_a_problem(string method, string path)
     {
         var provider = LocalProvider.Primary;
@@ -164,7 +167,7 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
 
     private static async Task<HttpResponseMessage> PreflightAsync(HttpClient client, string origin)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/roomorder");
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/bookings");
         request.Headers.Add("Origin", origin);
         request.Headers.Add("Access-Control-Request-Method", "POST");
         request.Headers.Add("Access-Control-Request-Headers", "authorization,content-type");
@@ -173,7 +176,7 @@ public sealed class FreshApiTests(FreshApi fresh) : IClassFixture<FreshApi>
 
     private static async Task<HttpResponseMessage> GetFromAsync(HttpClient client, string origin)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/hotelrooms");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/search-options");
         request.Headers.Add("Origin", origin);
         return await client.SendAsync(request, Token);
     }

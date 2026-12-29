@@ -57,8 +57,9 @@ public sealed class DashboardService(IDbContextFactory<CoreDbContext> contexts, 
 
         var total = Sum(byHotel.Select(h => h.Figures));
         var emailEnabled = !string.IsNullOrWhiteSpace(configuration["Email:Host"]);
-        // Failed emails are kept in a table that does not exist yet; until it does there is nothing to count.
-        return new DashboardData(shownFrom, shownTo, total, byHotel, emailEnabled, 0);
+        // Bookings with at least one failed email, whatever the period or hotel.
+        var failed = await db.EmailMessages.Where(e => e.Status == EmailStatus.Failed).Select(e => e.BookingId).Distinct().CountAsync(ct);
+        return new DashboardData(shownFrom, shownTo, total, byHotel, emailEnabled, failed);
     }
 
     private static void Validate(DateOnly? from, DateOnly? to)

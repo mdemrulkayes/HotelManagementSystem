@@ -92,7 +92,7 @@ public sealed class SetupSqlServerTests : IAsyncLifetime
 
         Assert.Equal(SetupExitCode.BackupRequired, await SetupHost.RunAsync(refused));
         await using var db = Context();
-        Assert.Equal(4, (await db.Database.GetPendingMigrationsAsync(Token)).Count());
+        Assert.Equal(6, (await db.Database.GetPendingMigrationsAsync(Token)).Count());
         Assert.Contains("BACKUP DATABASE", log.Text);
 
         Assert.Equal(SetupExitCode.Success, await SetupHost.RunAsync(confirmed));

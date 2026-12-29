@@ -7,9 +7,10 @@
 
 <SkipLink />
 <SiteHeader Brand="Hotel Reservations">
-    <li><NavLink href="hotel/rooms">Rooms</NavLink></li>
+    <li><NavLink href="rooms">Rooms</NavLink></li>
     @if (Account.IsSignedIn)
     {
+        <li><NavLink href="bookings">My bookings</NavLink></li>
         <li>
             <Disclosure CssClass="account">
                 <Summary><Icon Name="IconName.User" /><span class="account-name">@Account.DisplayName</span></Summary>

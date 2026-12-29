@@ -57,7 +57,7 @@
     {
         <Banner Tone="Tone.Warning">
             <p>@(failing.EmailFailedCount == 1 ? "1 booking email failed." : $"{failing.EmailFailedCount} booking emails failed.")
-                <a href="bookings">View bookings</a></p>
+                <a href="bookings?emailFailed=true">View bookings</a></p>
         </Banner>
     }
 

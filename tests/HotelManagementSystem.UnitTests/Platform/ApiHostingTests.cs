@@ -29,7 +29,7 @@ public sealed class ApiHostingTests
         using var client = host.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
         client.DefaultRequestHeaders.Add("Origin", ApiHost.Origin);
 
-        var response = await client.GetAsync("/api/hotelrooms", Token);
+        var response = await client.GetAsync("/api/rooms?checkIn=2099-01-01&checkOut=2099-01-02&guests=1", Token);
         var body = await response.Content.ReadAsStringAsync(Token);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
@@ -38,7 +38,8 @@ public sealed class ApiHostingTests
         var reference = json.RootElement.GetProperty("referenceId").GetString()!;
         Assert.Equal("server_error", json.RootElement.GetProperty("code").GetString());
         Assert.Equal(reference, Assert.Single(response.Headers.GetValues("X-Reference-Id")));
-        Assert.Contains(reference, json.RootElement.GetProperty("errorMessage").GetString());
+        Assert.Equal(HotelManagementSystem.Api.Infrastructure.Errors.Problems.ServerErrorText, json.RootElement.GetProperty("detail").GetString());
+        Assert.False(json.RootElement.TryGetProperty("errorMessage", out _));
         Assert.DoesNotContain("Exception", body);
         Assert.DoesNotContain("SqlClient", body);
         // The guest site must be able to read the reference of a failure.
@@ -52,7 +53,7 @@ public sealed class ApiHostingTests
     {
         await using var host = ApiHost.Create();
         using var client = host.CreateClient();
-        using var preflight = new HttpRequestMessage(HttpMethod.Options, "/api/hotelrooms");
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, "/api/rooms");
         preflight.Headers.Add("Origin", origin);
         preflight.Headers.Add("Access-Control-Request-Method", "GET");
 
@@ -67,7 +68,7 @@ public sealed class ApiHostingTests
         await using var host = ApiHost.Create();
         using var client = host.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
 
-        var response = await client.GetAsync("/api/hotelrooms/1", Token);
+        var response = await client.GetAsync("/api/rooms/1", Token);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
@@ -135,7 +136,6 @@ public sealed class ApiHostingTests
         Assert.NotNull(services.GetRequiredService<global::Business.Images.IImageStore>());
         Assert.NotNull(services.GetRequiredService<global::Business.Shared.RoomLock>());
         Assert.NotNull(services.GetRequiredService<global::Business.Shared.HotelClock>());
-        Assert.NotNull(services.GetRequiredService<global::Business.Core.IHotelRepository>());
     }
 
     [Fact]

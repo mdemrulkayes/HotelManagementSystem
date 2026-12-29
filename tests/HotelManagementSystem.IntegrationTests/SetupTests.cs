@@ -100,7 +100,7 @@ public sealed class SetupTests(SqlServerFixture server)
         Assert.Equal(oldRows, await KeptRowsAsync());
         Assert.Equal(oldOrders, await OrdersAsync());
         // Slice 2 drops the password and refresh token columns (ID-07), slice 1 added UpgradeRuns, slice 3 renames the
-        // photo address and adds the catalogue, slice 4 turns the orders into bookings, and nothing else changes
+        // photo address and adds the catalogue, slice 4 turns the orders into bookings, slices 5 and 6 add emails and reviews, and nothing else changes
         // (architecture 3.2). Later slices will change this.
         var newSchema = await Database.SchemaAsync(database);
         var removed = oldSchema.Except(newSchema).Where(line => !line.Contains("RoomOrderDetails")).Order().ToList();
@@ -111,7 +111,7 @@ public sealed class SetupTests(SqlServerFixture server)
         Assert.Contains("column Users.PasswordHash ", removed[2]);
         Assert.Contains("column Users.RefreshToken ", removed[3]);
         Assert.All(newSchema.Except(oldSchema), line => Assert.Matches(
-            "^=(column|index|fk) (UpgradeRuns|Hotels|RoomTypes|Amenities|RoomAmenities|Bookings|BookingStatusChanges)\\."
+            "^=(column|index|fk) (UpgradeRuns|Hotels|RoomTypes|Amenities|RoomAmenities|Bookings|BookingStatusChanges|EmailMessages|Reviews)\\."
             + "|^=column HotelRooms\\.(HotelId|RoomTypeId|NormalizedName|RowVersion) "
             + "|^=column HotelRoomImages\\.(LegacyUrl|FileName|SortOrder) "
             + "|^=index HotelRooms\\.IX_HotelRooms_(HotelId_NormalizedName|RoomTypeId) "

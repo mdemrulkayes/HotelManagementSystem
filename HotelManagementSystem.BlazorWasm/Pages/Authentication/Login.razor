@@ -12,7 +12,7 @@
         @if (!SignInFlow.IsAvailable)
         {
             <ErrorState Message="@SignInText.Unavailable" />
-            <p><a href="hotel/rooms">Browse rooms</a></p>
+            <p><a href="rooms">Browse rooms</a></p>
         }
         else if (SignInFlow.Providers.Count == 0)
         {

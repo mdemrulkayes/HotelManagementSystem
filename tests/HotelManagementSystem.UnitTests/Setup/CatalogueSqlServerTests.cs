@@ -244,7 +244,7 @@ public sealed class CatalogueSqlServerTests : IAsyncLifetime
             });
         });
         Assert.True(rooms.Select(r => r.HotelId).Distinct().Count() == 2);
-        Assert.Equal(["bookings", "catalogue", "demo-seed", "identity"],
+        Assert.Equal(["bookings", "catalogue", "demo-reviews", "demo-seed", "identity"],
             await db.UpgradeRuns.Select(run => run.Step).OrderBy(step => step).ToListAsync(Token));
         Assert.Contains("Demo data added: 2 hotels, 4 rooms, 6 photo files", Report);
     }

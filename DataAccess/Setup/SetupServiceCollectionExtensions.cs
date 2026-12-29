@@ -16,6 +16,7 @@ public static class SetupServiceCollectionExtensions
         services.AddScoped<IUpgradeStep, CatalogueUpgradeStep>();
         services.AddScoped<IUpgradeStep, BookingsUpgradeStep>();
         services.AddScoped<IUpgradeStep, DemoSeedStep>();
+        services.AddScoped<IUpgradeStep, DemoReviewsStep>();
         return services.AddScoped<ISetupRunner, SetupRunner>();
     }
 }

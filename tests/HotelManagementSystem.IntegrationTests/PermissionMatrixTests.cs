@@ -49,7 +49,6 @@ public sealed class PermissionMatrixTests(FreshApi fresh) : IClassFixture<FreshA
     [
         // E1: public.
         new("GET", "/api/config", null, Ok),
-        new("GET", "/api/hotelrooms", null, Ok),
         // E2: any signed-in person, linked or not.
         new("GET", "/api/me", null, actor => actor == Anonymous ? (HttpStatusCode.Unauthorized, "unauthenticated") : Ok(actor)),
         // E3: own profile for every role; an unlinked person has no profile.
@@ -59,24 +58,26 @@ public sealed class PermissionMatrixTests(FreshApi fresh) : IClassFixture<FreshA
             Unlinked => (HttpStatusCode.Forbidden, "account_not_linked"),
             _ => (HttpStatusCode.OK, null),
         }),
-        // E4, E5: public, whoever asks. E6: User and Developer only; room 1 does not exist here, so a guest gets the problem shape.
+        // E4, E5: public, whoever asks (E5 needs dates and guests). E6: User and Developer only; room 1 does not exist here, so a guest gets the problem shape.
         new("GET", "/api/search-options", null, Ok),
-        new("GET", "/api/rooms", null, Ok),
-        new("GET", "/api/rooms?guests=2&maxRate=500&amenityIds=1&amenityIds=2", null, Ok),
+        new("GET", "/api/rooms?checkIn=2031-05-01&checkOut=2031-05-03&guests=1", null, Ok),
+        new("GET", "/api/rooms?checkIn=2031-05-01&checkOut=2031-05-03&guests=2&maxRate=500&amenityIds=1&amenityIds=2", null, Ok),
         new("GET", "/api/rooms/1", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
         // E17: nothing is stored here, so everybody gets the same problem; the file itself is covered by ImageServingTests.
         new("GET", "/images/none.png", null, actor => (HttpStatusCode.NotFound, "not_found")),
-        // Room details on the guest site: User and Developer only. The not-found answer is still the old error shape.
-        new("GET", "/api/hotelrooms/1", null, GuestOnly(HttpStatusCode.NotFound, null)),
-        // Book and pay: User and Developer only.
-        new("POST", "/api/roomorder", new
-        {
-            stripeSessionId = "cs_test_x", roomId = 999999, checkInDate = "2031-05-01T00:00:00",
-            checkOutDate = "2031-05-02T00:00:00", name = "Test Person", email = "person@example.test",
-        }, GuestOnly(HttpStatusCode.NotFound, "not_found")),
-        new("POST", "/api/roomorder/1/verify", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
-        new("POST", "/api/stripepayment", new { productName = "Room", amount = 10 },
-            GuestOnly(HttpStatusCode.ServiceUnavailable, "payment_unavailable")),
+        // E7 quote and E9 to E14: User and Developer only (an admin and an unlinked person are refused). The hotel has
+        // no room and no booking, so a guest meets "not found" in the problem shape, and the list is empty.
+        new("GET", "/api/rooms/1/quote?checkIn=2031-05-01&checkOut=2031-05-03&guests=1", null,
+            GuestOnly(HttpStatusCode.NotFound, "not_found")),
+        new("POST", "/api/bookings", new { roomId = 999999, checkIn = "2031-05-01", checkOut = "2031-05-03", guests = 1 },
+            GuestOnly(HttpStatusCode.NotFound, "not_found")),
+        new("GET", "/api/bookings", null, GuestOnly(HttpStatusCode.OK, null)),
+        new("GET", "/api/bookings/1", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
+        new("POST", "/api/bookings/1/check-payment", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
+        new("POST", "/api/bookings/1/abandon", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
+        new("POST", "/api/bookings/1/cancel", null, GuestOnly(HttpStatusCode.NotFound, "not_found")),
+        // E16: open to everybody (Stripe has no token). This stack has no webhook secret, so it answers 503 to all.
+        new("POST", "/api/payments/stripe-webhook", new { }, _ => (HttpStatusCode.ServiceUnavailable, "payment_unavailable")),
     ];
 
     public static IEnumerable<TheoryDataRow<string, string, string>> Cells() =>
@@ -181,13 +182,18 @@ public sealed class PermissionMatrixTests(FreshApi fresh) : IClassFixture<FreshA
     [InlineData("POST", "/api/account/changepassword")]
     [InlineData("POST", "/api/account/facebooklogin")]
     [InlineData("GET", "/api/account/signin")]
+    [InlineData("POST", "/api/roomorder")]
+    [InlineData("POST", "/api/roomorder/1/verify")]
     [InlineData("POST", "/api/roomorder/mark_payment_successful")]
+    [InlineData("POST", "/api/stripepayment")]
+    [InlineData("GET", "/api/hotelrooms")]
+    [InlineData("GET", "/api/hotelrooms/1")]
     [InlineData("POST", "/api/hotelrooms/mark_as_booked")]
     public async Task ID_07_a_removed_endpoint_changes_nothing_for_anybody(string method, string path)
     {
         var rooms = await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM HotelRooms");
         var users = await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM Users");
-        var orders = await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM RoomOrderDetails");
+        var orders = await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM Bookings");
 
         foreach (var actor in new[] { Anonymous, User, Admin })
         {
@@ -210,7 +216,7 @@ public sealed class PermissionMatrixTests(FreshApi fresh) : IClassFixture<FreshA
         }
 
         Assert.Equal(rooms, await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM HotelRooms"));
-        Assert.Equal(orders, await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM RoomOrderDetails"));
+        Assert.Equal(orders, await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM Bookings"));
         // Signing in as User and Admin made accounts, and nothing else did.
         Assert.True(await Database.ScalarAsync<int>(fresh.ConnectionString, "SELECT COUNT(*) FROM Users") >= users);
     }

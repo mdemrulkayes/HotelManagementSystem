@@ -1,21 +1,20 @@
-@page "/hotel/room-details/{Id:int}"
+@page "/rooms/{Id:int}"
 @attribute [Authorize(Roles = "User,Developer")]
-@inject IHotelRoomService Rooms
+@implements IDisposable
+@inject IBookingService Bookings
 @inject ICatalogService Catalog
-@inject IStripePaymentService Payments
 @inject GuestAccount Account
-@inject ILocalStorageService LocalStorage
 @inject NavigationManager Navigation
 @inject TimeProvider Clock
 @using System.Net
 @using System.Globalization
-@using Blazored.LocalStorage
 @using Common.Contracts.Rooms
+@using Common.Contracts.Shared
 @using RoomInfo = Common.Contracts.Rooms.RoomDetails
 
 <PageTitle>@(_info?.Name ?? "Room") - Hotel Reservations</PageTitle>
 
-<p><a class="back-link" href="hotel/rooms"><Icon Name="IconName.ChevronLeft" Size="16" />Back to rooms</a></p>
+<p><a class="back-link" href="@BackToResults"><Icon Name="IconName.ChevronLeft" Size="16" />Back to results</a></p>
 <h1>@(_info?.Name ?? "Room")</h1>
 @if (_info is not null)
 {
@@ -25,16 +24,16 @@
 @if (_loadError is { Status: HttpStatusCode.NotFound })
 {
     <EmptyState Title="This room isn't available.">
-        <a class="btn btn-primary" href="hotel/rooms">See other rooms</a>
+        <a class="btn btn-primary" href="rooms">See other rooms</a>
     </EmptyState>
 }
 else if (_loadError is not null)
 {
-    <ErrorState Message="@_loadError.Message" ReferenceId="@_loadError.ReferenceId" OnRetry="LoadAsync" />
+    <ErrorState Message="@_loadError.Message" ReferenceId="@_loadError.ReferenceId" OnRetry="LoadRoomAsync" />
 }
 else if (_info is null)
 {
-    <LoadingState What="the room" OnRetry="LoadAsync">
+    <LoadingState What="the room" OnRetry="LoadRoomAsync">
         <div class="room-detail">
             <div class="skeleton arch arch-detail"></div>
             <div>
@@ -54,57 +53,97 @@ else
 
         <section class="panel booking" aria-labelledby="stay-heading">
             <h2 id="stay-heading">Your stay</h2>
-            @if (_bookingError is not null)
+            @if (_checkoutError is not null)
             {
-                <ErrorState Message="@_bookingError.Message" ReferenceId="@_bookingError.ReferenceId" OnRetry="LoadBookingAsync" />
-            }
-            else if (_room is null)
-            {
-                <p role="status">Loading your booking options</p>
-            }
-            else
-            {
-                @if (_checkoutError is not null)
-                {
-                    <ErrorState Message="@_checkoutError.Message" ReferenceId="@_checkoutError.ReferenceId" />
-                }
-                <EditForm Context="form" Model="_order" OnValidSubmit="CheckoutAsync" class="form">
-                    <div class="field-pair">
-                        <Field Label="Check-in" Id="check-in">
-                            <InputDate TValue="DateTime" @attributes="context.Attributes" Value="_order.CheckInDate"
-                                       ValueChanged="SetCheckIn" ValueExpression="() => _order.CheckInDate" />
-                        </Field>
-                        <Field Label="Check-out" Id="check-out" Error="@(Nights < 1 ? "Choose a date after check-in." : null)">
-                            <InputDate @attributes="context.Attributes" @bind-Value="_order.CheckOutDate"
-                                       min="@_order.CheckInDate.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
-                        </Field>
-                    </div>
-
-                    <dl class="folio" aria-live="polite">
-                        <div>
-                            <dt>@Display.Count(Nights, "night") x @Display.Money(_room.RegularRate)</dt>
-                            <dd>@Display.Money(Total)</dd>
-                        </div>
-                        <div class="folio-total">
-                            <dt>Total</dt>
-                            <dd>@Display.Money(Total)</dd>
-                        </div>
-                    </dl>
-
-                    <dl class="booked-for">
-                        <dt>Booked for</dt>
-                        <dd>@Account.DisplayName</dd>
-                        <dd>@Account.Me?.Email</dd>
-                    </dl>
-
-                    @if (_room.IsBooked)
+                <div id="checkout-error">
+                    @if (_checkoutError.Is(ErrorCodes.OwnHoldExists) && _checkoutError.BookingId is { } heldId)
                     {
-                        <Banner Tone="Tone.Warning" Text="This room is booked and can't be reserved right now." />
+                        <Banner Tone="Tone.Info" Title="You're already holding this room for other dates.">
+                            <Action><a class="btn btn-primary" href="@($"booking/{heldId}")">Go to that booking</a></Action>
+                        </Banner>
                     }
-                    <Button Type="submit" Label="Continue to payment" Block="true" Busy="_busy" BusyLabel="Opening payment..."
-                            Disabled="_room.IsBooked || Nights < 1" />
-                </EditForm>
+                    else if (_checkoutError.Is(ErrorCodes.RoomUnavailable))
+                    {
+                        <Banner Tone="Tone.Warning" Assertive="true" Title="This room is no longer free for those dates."
+                                Text="Change the dates or see other rooms.">
+                            <Action><a class="btn btn-secondary" href="@BackToResults">See other rooms</a></Action>
+                        </Banner>
+                    }
+                    else if (_checkoutError.Is(ErrorCodes.PaymentUnavailable))
+                    {
+                        <ErrorState Title="We couldn't open the payment page"
+                                    Message="Nothing was charged and no room is held. Try again in a few minutes."
+                                    ReferenceId="@_checkoutError.ReferenceId" />
+                    }
+                    else if (_checkoutError.Is(ErrorCodes.ValidationFailed))
+                    {
+                        <Banner Tone="Tone.Danger" Title="Check your stay">
+                            <ul>
+                                @foreach (var message in _checkoutError.FieldErrors.Values.SelectMany(m => m))
+                                {
+                                    <li>@message</li>
+                                }
+                            </ul>
+                        </Banner>
+                    }
+                    else
+                    {
+                        <ErrorState Message="@_checkoutError.Message" ReferenceId="@_checkoutError.ReferenceId" />
+                    }
+                </div>
             }
+
+            <div class="form">
+                <DateRange CheckIn="_stay.CheckIn" CheckOut="_stay.CheckOut" Min="_info.HotelToday"
+                           CheckInChanged="OnCheckInChanged" CheckOutChanged="OnCheckOutChanged"
+                           CheckInError="@FieldError("checkIn")" CheckOutError="@FieldError("checkOut")" />
+                <Field Label="Guests" Id="guests" Error="@FieldError("guests")">
+                    <input @attributes="context.Attributes" type="number" min="1" max="@_info.Occupancy" step="1" inputmode="numeric"
+                           required value="@_stay.Guests" @onchange="OnGuestsChanged" />
+                </Field>
+
+                @if (_quoteError is not null)
+                {
+                    <ErrorState Message="@_quoteError.Message" ReferenceId="@_quoteError.ReferenceId" OnRetry="RequoteAsync" />
+                }
+                else if (_quote is { Available: false })
+                {
+                    <div id="unavailable-note"><Banner Tone="Tone.Warning" Text="Not free for these dates. Change them or see other rooms." /></div>
+                }
+                else if (_quote is { ActiveHold: { } hold })
+                {
+                    <Banner Tone="Tone.Info" Text="@($"You're already holding this room until {Display.Instant(hold.HoldExpiresAt, Clock)}.")" />
+                }
+
+                @if (_quote is { } quote && !quote.Available)
+                {
+                    <Folio Unavailable="true" />
+                }
+                else if (_quote is { } priced)
+                {
+                    <Folio Nights="priced.Nights" NightlyRate="priced.NightlyRate" Subtotal="priced.Subtotal"
+                           TaxPercent="priced.TaxPercent" Tax="priced.Tax" Total="priced.Total" Currency="@priced.Currency" />
+                }
+                else if (_fieldErrors.Count == 0 && _quoteError is null)
+                {
+                    <Folio Loading="true" />
+                }
+
+                <dl class="booked-for">
+                    <dt>Booked for</dt>
+                    <dd>@Account.DisplayName</dd>
+                    <dd>@Account.Me?.Email</dd>
+                </dl>
+
+                @if (_quote is { } note)
+                {
+                    <p class="booking-note">@CancellationNote(note)</p>
+                }
+
+                <Button Type="button" Label="@(_quote?.ActiveHold is not null ? "Resume payment" : "Continue to payment")" Block="true"
+                        Busy="_busy" BusyLabel="Opening payment..." Disabled="!CanPay" OnClick="_ => CheckoutAsync()"
+                        aria-describedby="@(_quote is { Available: false } ? "unavailable-note" : null)" />
+            </div>
         </section>
 
         <section class="room-about" aria-labelledby="about-heading">
@@ -126,47 +165,87 @@ else
                 </ul>
             }
         </section>
+
+        <RoomReviewsSection RoomId="_info.RoomId" />
     </div>
 }
 
 @code {
-    // What the page shows comes from E6. The old record is kept for the booking panel only: it carries the booked flag.
+    private readonly CancellationTokenSource _lifetime = new();
     private RoomInfo? _info;
-    private HotelRoomDTO? _room;
-    private RoomOrderDTO _order = new();
+    private StayForm _stay = new();
+    private Quote? _quote;
+    private ApiException? _quoteError;
+    private IReadOnlyDictionary<string, string[]> _fieldErrors = new Dictionary<string, string[]>();
     private List<string> _images = [];
     private ApiException? _loadError;
-    private ApiException? _bookingError;
     private ApiException? _checkoutError;
     private bool _busy;
+    private int _loadedId;
+    private string? _loadedKey;
+    private int _quoteGeneration;
 
     [Parameter] public int Id { get; set; }
 
-    private int Nights => Math.Max(0, (_order.CheckOutDate.Date - _order.CheckInDate.Date).Days);
-    private decimal Total => Nights * (_room?.RegularRate ?? 0);
+    [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInText { get; set; }
+    [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutText { get; set; }
+    [SupplyParameterFromQuery(Name = "guests")] public string? GuestsText { get; set; }
+    // Only carried back to the results; the room page itself does not use them.
+    [SupplyParameterFromQuery(Name = "typeId")] public string? TypeIdText { get; set; }
+    [SupplyParameterFromQuery(Name = "maxRate")] public string? MaxRateText { get; set; }
+    [SupplyParameterFromQuery(Name = "amenityIds")] public string[]? AmenityIdTexts { get; set; }
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    /// <summary>The results for this stay, so that the dates and guests are not lost on the way back.</summary>
+    private string BackToResults
+    {
+        get
+        {
+            var stay = _stay.Clone();
+            stay.HotelId = _info?.HotelId;
+            var filters = new List<KeyValuePair<string, string>>();
+            if (!string.IsNullOrWhiteSpace(TypeIdText)) filters.Add(new("typeId", TypeIdText.Trim()));
+            if (!string.IsNullOrWhiteSpace(MaxRateText)) filters.Add(new("maxRate", MaxRateText.Trim()));
+            foreach (var id in AmenityIdTexts ?? []) filters.Add(new("amenityIds", id));
+            return stay.Link("rooms", withHotel: _info is not null, extra: filters);
+        }
+    }
 
-    private async Task LoadAsync()
+    private bool CanPay => !_busy && _fieldErrors.Count == 0 && _quote is { Available: true } quote && SameStay(quote);
+
+    /// <summary>The quote is for what the form shows now. A change clears the quote at once, so this is a second guard.</summary>
+    private bool SameStay(Quote quote) =>
+        quote.CheckIn == _stay.CheckIn && quote.CheckOut == _stay.CheckOut && quote.Guests == _stay.GuestCount;
+
+    private string? FieldError(string field) =>
+        _fieldErrors.GetValueOrDefault(field) is { Length: > 0 } messages ? messages[0] : null;
+
+    private string CancellationNote(Quote quote) => quote.CanCancelOnline
+        ? $"Free cancellation until {Display.Date(quote.CancelByDate)}. We hold the room for 30 minutes while you pay."
+        : "This booking can't be cancelled online. We hold the room for 30 minutes while you pay.";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = string.Join('|', Id, CheckInText, CheckOutText, GuestsText);
+        if (key == _loadedKey) return;
+        _loadedKey = key;
+
+        if (_loadedId != Id || _info is null)
+        {
+            _loadedId = Id;
+            await LoadRoomAsync();
+            return;
+        }
+
+        ReadAddress();
+        await RequoteAsync();
+    }
+
+    private async Task LoadRoomAsync()
     {
         _info = null;
-        _room = null;
+        _quote = null;
         _loadError = null;
-        _bookingError = null;
         _checkoutError = null;
-
-        var stay = await LocalStorage.ReadAsync<HomeModelVm>("InitialRoomBookingInfo");
-        if (stay is not { Nights: > 0 }) stay = HomeModelVm.Tonight(Clock);
-        _order = new RoomOrderDTO
-        {
-            CheckInDate = stay.StartDate,
-            CheckOutDate = stay.EndDate,
-            // The API takes who books from the sign-in and ignores these, but the request type requires them.
-            Name = Account.DisplayName,
-            Email = Account.Me?.Email ?? "none",
-            // Set by checkout.
-            StripeSessionId = "pending"
-        };
 
         try
         {
@@ -182,68 +261,149 @@ else
             return;
         }
 
-        await LoadBookingAsync();
+        ReadAddress();
+        await RequoteAsync();
     }
 
-    private async Task LoadBookingAsync()
+    /// <summary>The stay comes from the address. Without dates it is one night from the hotel's own today (from the server).</summary>
+    private void ReadAddress()
     {
-        _bookingError = null;
+        _stay = new StayForm { Guests = string.IsNullOrWhiteSpace(GuestsText) ? "1" : GuestsText.Trim() };
+        if (StayForm.ParseDate(CheckInText) is { } checkIn && StayForm.ParseDate(CheckOutText) is { } checkOut)
+        {
+            _stay.CheckIn = checkIn;
+            _stay.CheckOut = checkOut;
+        }
+        else if (_info is not null)
+        {
+            _stay.CheckIn = _info.HotelToday;
+            _stay.CheckOut = _info.HotelToday.AddDays(1);
+        }
+    }
+
+    private async Task OnCheckInChanged(DateOnly? value)
+    {
+        _stay.CheckIn = value;
+        // The date range moves check-out and reports it next: one new price then, not two.
+        if (value is { } day && _stay.CheckOut is { } end && end <= day) return;
+
+        await StayChangedAsync();
+    }
+
+    private async Task OnCheckOutChanged(DateOnly? value)
+    {
+        _stay.CheckOut = value;
+        await StayChangedAsync();
+    }
+
+    private async Task OnGuestsChanged(ChangeEventArgs e)
+    {
+        _stay.Guests = e.Value?.ToString();
+        await StayChangedAsync();
+    }
+
+    /// <summary>Keeps the stay in the address (so reload, Back and the sign-in return keep it) and asks for a new price.</summary>
+    private async Task StayChangedAsync()
+    {
+        _checkoutError = null;
+        var address = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["checkIn"] = _stay.CheckIn is { } a ? StayForm.Iso(a) : null,
+            ["checkOut"] = _stay.CheckOut is { } b ? StayForm.Iso(b) : null,
+            ["guests"] = string.IsNullOrWhiteSpace(_stay.Guests) ? null : _stay.Guests.Trim()
+        });
+        // This page already knows what the new address says: it must not load it a second time.
+        _loadedKey = string.Join('|', Id, _stay.CheckIn is { } c ? StayForm.Iso(c) : null,
+            _stay.CheckOut is { } d ? StayForm.Iso(d) : null, string.IsNullOrWhiteSpace(_stay.Guests) ? null : _stay.Guests.Trim());
+        Navigation.NavigateTo(address, replace: true);
+        await RequoteAsync();
+    }
+
+    /// <summary>Asks the server for the price. The old one is hidden first: a stale total is never shown.</summary>
+    private async Task RequoteAsync()
+    {
+        var generation = ++_quoteGeneration;
+        _quote = null;
+        _quoteError = null;
+        _fieldErrors = _stay.Validate().ToDictionary(e => e.Key, e => new[] { e.Value });
+        if (_fieldErrors.Count > 0) return;
+
         try
         {
-            _room = await Rooms.GetHotelRoomDetails(Id);
+            var quote = await Catalog.GetQuote(Id, new StayQuery(_stay.CheckIn, _stay.CheckOut, _stay.GuestCount));
+            if (generation != _quoteGeneration) return;
+            _quote = quote;
+        }
+        catch (ApiException e) when (e.Is(ErrorCodes.ValidationFailed))
+        {
+            if (generation != _quoteGeneration) return;
+            _fieldErrors = e.FieldErrors;
+        }
+        catch (ApiException e) when (e.Status == HttpStatusCode.NotFound)
+        {
+            if (generation != _quoteGeneration) return;
+            _info = null;
+            _loadError = e;
         }
         catch (ApiException e)
         {
-            _bookingError = e;
+            if (generation != _quoteGeneration) return;
+            _quoteError = e;
         }
-    }
-
-    private void SetCheckIn(DateTime value)
-    {
-        _order.CheckInDate = value;
-        if (_order.CheckOutDate.Date <= value.Date) _order.CheckOutDate = value.AddDays(1);
     }
 
     private async Task CheckoutAsync()
     {
-        if (_busy || _room is null || Nights < 1) return;
+        // A second click or Enter while the first is under way does nothing.
+        if (_busy || !CanPay || _info is null) return;
 
         _busy = true;
         _checkoutError = null;
-        // Signed out in another tab: no payment is started.
-        if (!await Account.EnsureSessionAsync())
-        {
-            _busy = false;
-            return;
-        }
-
-        // The payment API takes whole dollars.
-        var amount = Convert.ToInt64(Total);
         try
         {
-            var session = await Payments.Checkout(new StripePaymentDTO
-            {
-                Amount = amount,
-                ProductName = _room.Name,
-                ImageUrl = _images.FirstOrDefault()
-            });
-            if (session is null) return;
+            // Signed out in another tab: no payment is started.
+            if (!await Account.EnsureSessionAsync()) return;
 
-            // The order is stored unpaid; the success page marks it paid.
-            _order.StripeSessionId = session.SessionId;
-            _order.RoomId = _room.Id;
-            _order.TotalCost = amount;
-            var saved = await Rooms.SaveRoomOrderDetails(_order);
-            if (saved is null) return;
+            var result = await Bookings.Checkout(new CheckoutRequest(_info.RoomId, _stay.CheckIn!.Value, _stay.CheckOut!.Value, _stay.GuestCount!.Value));
+            if (result is null) return;
 
-            await LocalStorage.SetItemAsync("OrderDetails", saved);
-            Navigation.NavigateTo(session.Url, forceLoad: true);
+            Navigation.NavigateTo(result.PaymentUrl, forceLoad: true);
+            // Back from the payment page may bring this page back as it was left: it must not stay busy.
+            _ = ReleaseAfterRedirectAsync(_lifetime.Token);
+            return;
         }
         catch (ApiException e)
         {
             _checkoutError = e;
+            // The room may have been taken, the hold may exist: show what is true now.
+            if (e.Is(ErrorCodes.RoomUnavailable) || e.Is(ErrorCodes.OwnHoldExists)) await RequoteAsync();
+            else if (e.Is(ErrorCodes.ValidationFailed)) _fieldErrors = e.FieldErrors;
         }
 
         _busy = false;
+    }
+
+    private async Task ReleaseAfterRedirectAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), Clock, cancellationToken);
+            await InvokeAsync(async () =>
+            {
+                _busy = false;
+                await RequoteAsync();
+                StateHasChanged();
+            });
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page is gone.
+        }
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
     }
 }

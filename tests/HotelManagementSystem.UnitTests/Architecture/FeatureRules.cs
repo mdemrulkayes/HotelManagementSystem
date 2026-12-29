@@ -10,9 +10,6 @@ internal static class FeatureRules
     private static readonly string[] Features =
         ["Accounts", "Catalog", "Rooms", "Images", "Bookings", "Payments", "Reviews", "Dashboard"];
 
-    /// <summary>The old repositories, exempt until they are deleted. No feature may use them.</summary>
-    private static readonly string[] Old = ["Core", "Persistence"];
-
     /// <summary>What one feature may use of another: one interface and the types of its signatures.</summary>
     private static readonly (string From, string To, string Interface)[] Doors =
     [
@@ -20,8 +17,6 @@ internal static class FeatureRules
         ("Bookings", "Images", "IImageStore"),
         ("Rooms", "Images", "IImageStore"),
     ];
-
-    public static bool IsOld(string area) => Old.Contains(area);
 
     public static IReadOnlyList<string> Violations(ArchUnitNET.Domain.Architecture architecture, string root)
     {
@@ -31,7 +26,7 @@ internal static class FeatureRules
         foreach (var type in types)
         {
             var from = Area(type, root);
-            if (from is null || Old.Contains(from))
+            if (from is null)
                 continue;
 
             if (from != Shared && !Features.Contains(from))

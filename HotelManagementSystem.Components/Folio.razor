@@ -1,0 +1,48 @@
+@using System.Globalization
+
+@* The price of a stay, set out like a bill. Every number is shown as the server sent it; nothing is calculated here. *@
+<dl class="@(Compact ? "folio folio-compact" : "folio")" aria-live="polite" aria-busy="@(Loading ? "true" : null)">
+    @if (Unavailable)
+    {
+        <div class="folio-unavailable"><dt>Price</dt><dd>Not available for these dates</dd></div>
+    }
+    else if (Loading)
+    {
+        <div><dt>Price</dt><dd><span aria-hidden="true">-</span><span class="visually-hidden">Calculating price</span></dd></div>
+        <div><dt>Tax</dt><dd aria-hidden="true">-</dd></div>
+        <div class="folio-total"><dt>Total</dt><dd aria-hidden="true">-</dd></div>
+    }
+    else
+    {
+        <div>
+            <dt>@Nights @(Nights == 1 ? "night" : "nights")@(NightlyRate is { } rate ? $" x {Money(rate)}" : "")</dt>
+            <dd>@Money(Subtotal)</dd>
+        </div>
+        <div>
+            <dt>Tax (@TaxPercent.ToString("0.##", CultureInfo.InvariantCulture)%)</dt>
+            <dd>@Money(Tax)</dd>
+        </div>
+        <div class="folio-total">
+            <dt>Total</dt>
+            <dd>@Money(Total)</dd>
+        </div>
+    }
+</dl>
+
+@code {
+    [Parameter] public int Nights { get; set; }
+    /// <summary>Null for a migrated booking that has no recorded rate.</summary>
+    [Parameter] public decimal? NightlyRate { get; set; }
+    [Parameter] public decimal Subtotal { get; set; }
+    [Parameter] public decimal TaxPercent { get; set; }
+    [Parameter] public decimal Tax { get; set; }
+    [Parameter] public decimal Total { get; set; }
+    [Parameter] public string Currency { get; set; } = "USD";
+    /// <summary>Smaller type, for lists.</summary>
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>Dashes and "Calculating price" while the server works out the amounts.</summary>
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public bool Unavailable { get; set; }
+
+    private string Money(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture) + " " + Currency;
+}

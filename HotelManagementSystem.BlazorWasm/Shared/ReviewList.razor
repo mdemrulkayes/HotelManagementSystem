@@ -1,0 +1,21 @@
+@using Common.Contracts.Reviews
+@inject TimeProvider Clock
+
+<ul class="review-list">
+    @foreach (var review in Items)
+    {
+        <li @key="review.Id">
+            <StarRating Value="review.Stars" Text="@($"{review.Stars} of 5")" />
+            <p class="review-by">@review.FirstName, @Display.Date(Day(review.Date))</p>
+            <p class="review-text">@review.Text</p>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ReviewItem> Items { get; set; } = [];
+
+    /// <summary>The day the review was written, where the reader is.</summary>
+    private DateOnly Day(DateTime utc) => DateOnly.FromDateTime(
+        TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), Clock.LocalTimeZone).DateTime);
+}

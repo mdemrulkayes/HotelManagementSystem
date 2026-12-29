@@ -37,7 +37,7 @@ public sealed class GuestSignInTests : BunitContext
 
     [Theory]
     [InlineData(true, "http://elsewhere.example.test/api/me")]
-    [InlineData(false, "http://api.example.test/api/hotelrooms")]
+    [InlineData(false, "http://api.example.test/api/rooms")]
     public async Task No_token_goes_elsewhere_or_is_asked_for_without_a_sign_in(bool signedIn, string address)
     {
         if (signedIn)
@@ -54,7 +54,7 @@ public sealed class GuestSignInTests : BunitContext
     public async Task A_sign_in_after_the_first_call_is_seen()
     {
         using var client = Client();
-        await client.GetAsync("http://api.example.test/api/hotelrooms", Token);
+        await client.GetAsync("http://api.example.test/api/rooms", Token);
 
         _state.SignIn();
         await client.GetAsync("http://api.example.test/api/me", Token);
@@ -69,7 +69,7 @@ public sealed class GuestSignInTests : BunitContext
         _tokens.Available = false;
         using var client = Client();
 
-        var response = await client.GetAsync("http://api.example.test/api/hotelrooms", Token);
+        var response = await client.GetAsync("http://api.example.test/api/rooms", Token);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Null(_sent.Authorization);

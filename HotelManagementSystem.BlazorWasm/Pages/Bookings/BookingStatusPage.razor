@@ -1,0 +1,361 @@
+@page "/booking/{Id:int}"
+@attribute [Authorize(Roles = "User,Developer")]
+@implements IDisposable
+@inject IBookingService Bookings
+@inject BookingPolling Polling
+@inject TimeProvider Clock
+@using System.Net
+@using Microsoft.JSInterop
+@using Common.Contracts.Shared
+
+<PageTitle>@(_view == View.Result ? Heading : "Your booking") - Hotel Reservations</PageTitle>
+
+<div class="narrow booking-result panel">
+    @switch (_view)
+    {
+        case View.Loading:
+            <h1 tabindex="-1" @ref="_heading">Your booking</h1>
+            <LoadingState What="your booking"><div class="skeleton skeleton-line"></div></LoadingState>
+            break;
+
+        case View.Checking:
+            <div role="status">
+                <h1 tabindex="-1" @ref="_heading">Checking your payment</h1>
+                <p>This usually takes a few seconds.</p>
+            </div>
+            <LoadingState What="your payment"><div class="skeleton skeleton-line"></div></LoadingState>
+            break;
+
+        case View.NotFound:
+            <div role="status">
+                <h1 tabindex="-1" @ref="_heading">Booking not found</h1>
+                <p>We couldn't find this booking among yours.</p>
+            </div>
+            <p class="page-actions"><a class="btn btn-primary" href="bookings">View my bookings</a></p>
+            break;
+
+        case View.Unavailable:
+            <div role="status">
+                <h1 tabindex="-1" @ref="_heading">We can't check your payment right now</h1>
+                <p>Don't pay again. If you already paid, your booking is confirmed as soon as we can ask Stripe.</p>
+            </div>
+            @if (_error is not null)
+            {
+                <Banner Tone="Tone.Warning" Text="@_error.Message" ReferenceId="@_error.ReferenceId" />
+            }
+            <p class="page-actions">
+                <Button Label="Check again" Busy="_working" BusyLabel="Checking..." OnClick="_ => CheckAgainAsync()" />
+                <a class="btn btn-secondary" href="bookings">View my bookings</a>
+            </p>
+            break;
+
+        case View.Error:
+            <div role="status">
+                <h1 tabindex="-1" @ref="_heading">We couldn't check your booking</h1>
+                <p>Don't pay again. Try again or look in My bookings.</p>
+            </div>
+            <ErrorState Message="@(_error?.Message ?? ApiClient.ServerErrorText)" ReferenceId="@_error?.ReferenceId" OnRetry="LoadAsync" />
+            <p class="page-actions"><a class="btn btn-secondary" href="bookings">View my bookings</a></p>
+            break;
+
+        case View.SessionEnded:
+            <h1 class="visually-hidden" tabindex="-1" @ref="_heading">Session ended</h1>
+            break;
+
+        default:
+            @if (_booking is { } booking)
+            {
+                <div role="status">
+                    <h1 tabindex="-1" @ref="_heading">@Heading</h1>
+                    <p class="booking-reference">Booking @booking.Reference</p>
+                    @foreach (var line in Lines(booking))
+                    {
+                        <p>@line</p>
+                    }
+                </div>
+                <div class="booking-facts">
+                    <p>@booking.RoomName, @booking.HotelName</p>
+                    <p>@Display.Date(booking.CheckIn) to @Display.Date(booking.CheckOut), @Display.Count(booking.Nights, "night")@(booking.Guests is { } guests ? ", " + Display.Count(guests, "guest") : "")</p>
+                </div>
+                @if (ShowFolio(booking))
+                {
+                    <Folio Nights="booking.Nights" NightlyRate="booking.NightlyRate" Subtotal="booking.Subtotal"
+                           TaxPercent="booking.TaxPercent" Tax="booking.Tax" Total="booking.Total" Currency="@booking.Currency" />
+                }
+                <p class="page-actions">
+                    @switch (Outcome(booking))
+                    {
+                        case Result.Pending:
+                            <Button Label="Check again" Busy="_working" BusyLabel="Checking..." OnClick="_ => CheckAgainAsync()" />
+                            @if (booking.PaymentUrl is { Length: > 0 } url)
+                            {
+                                <a class="btn btn-secondary" href="@url">Go to the payment page</a>
+                            }
+                            <Button Variant="ButtonVariant.Secondary" Label="Release this room" OnClick="_ => _confirmRelease = true" />
+                            <a class="btn btn-secondary" href="bookings">View my bookings</a>
+                            break;
+                        case Result.NotCompleted:
+                            <a class="btn btn-primary" href="@BackToRoom(booking)">Back to room</a>
+                            break;
+                        default:
+                            <a class="btn btn-primary" href="bookings">View my bookings</a>
+                            break;
+                    }
+                </p>
+            }
+            break;
+    }
+</div>
+
+<Dialog Open="_confirmRelease" Title="Release this room?" ConfirmLabel="Release the room" CancelLabel="Keep holding"
+        Danger="true" Busy="_working" BusyLabel="Releasing..." Error="@_releaseError"
+        OnConfirm="ReleaseAsync" OnCancel="CancelRelease">
+    <p>We'll stop holding @_booking?.RoomName for you. Don't do this if you've already paid: a payment that arrives is still checked, and refunded if the room is gone.</p>
+</Dialog>
+
+@code {
+    private enum View { Loading, Checking, Result, NotFound, Unavailable, Error, SessionEnded }
+    private enum Result { Confirmed, Pending, NotCompleted, Cancelled, LateRefunding, LateRefunded, LateRefundFailed }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _checks;
+    private ElementReference _heading;
+    private View _view = View.Loading;
+    private BookingResult? _booking;
+    private ApiException? _error;
+    private bool _focusHeading;
+    private bool _working;
+    private bool _confirmRelease;
+    private string? _releaseError;
+    private string? _loadedKey;
+
+    [Parameter] public int Id { get; set; }
+
+    /// <summary>Stripe's return address when the guest left the payment page: <c>?cancelled=true</c>.</summary>
+    [SupplyParameterFromQuery(Name = "cancelled")] public string? Cancelled { get; set; }
+
+    private string Heading => _booking is null ? "Your booking" : Outcome(_booking) switch
+    {
+        Result.Confirmed => "Your room is booked",
+        Result.Pending => "We haven't received your payment yet",
+        Result.NotCompleted => "Payment not completed",
+        Result.Cancelled => "This booking was cancelled",
+        _ => "The room was taken before your payment arrived"
+    };
+
+    /// <summary>What the server says about this booking, whatever the address claims.</summary>
+    private static Result Outcome(BookingResult booking) => booking.Status switch
+    {
+        BookingStatus.Pending => Result.Pending,
+        BookingStatus.Confirmed or BookingStatus.CheckedIn or BookingStatus.CheckedOut => Result.Confirmed,
+        BookingStatus.Cancelled => Result.Cancelled,
+        _ => booking.RefundState switch
+        {
+            RefundState.Refunded => Result.LateRefunded,
+            RefundState.Failed => Result.LateRefundFailed,
+            RefundState.Pending => Result.LateRefunding,
+            // Expired with money received but no refund recorded yet: still a late payment.
+            _ => booking.PaymentReceived ? Result.LateRefunding : Result.NotCompleted
+        }
+    };
+
+    private static bool ShowFolio(BookingResult booking) => Outcome(booking) != Result.NotCompleted;
+
+    private IEnumerable<string> Lines(BookingResult booking)
+    {
+        var total = Display.Money(booking.Total, booking.Currency);
+        return Outcome(booking) switch
+        {
+            Result.Pending => [
+                "If you paid, you don't need to pay again."
+                + (booking.HoldExpiresAt is { } until ? $" Your room is held until {Display.Instant(until, Clock)}." : "")],
+            Result.NotCompleted => ["You haven't been charged, and the room is no longer held."],
+            Result.LateRefunding => [$"We're refunding {total} to your card."],
+            Result.LateRefunded => [$"We've refunded {total}. Your bank may take a few days to show it."],
+            Result.LateRefundFailed => ["The refund is delayed. The hotel can see this and will retry."],
+            Result.Cancelled => booking.RefundState switch
+            {
+                RefundState.Pending => [$"Your refund of {total} is in progress."],
+                RefundState.Refunded => [$"We've refunded {total}."],
+                RefundState.Failed => ["The refund is delayed. The hotel can see this and will retry."],
+                _ => []
+            },
+            _ => []
+        };
+    }
+
+    private static string BackToRoom(BookingResult booking) =>
+        new StayForm { CheckIn = booking.CheckIn, CheckOut = booking.CheckOut, Guests = booking.Guests?.ToString() }
+            .Link($"rooms/{booking.RoomId}");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{Id}|{Cancelled}";
+        if (key == _loadedKey) return;
+        _loadedKey = key;
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusHeading) return;
+
+        _focusHeading = false;
+        try
+        {
+            await _heading.FocusAsync();
+        }
+        catch (Exception e) when (e is InvalidOperationException or JSException)
+        {
+            // Nothing to focus in this state.
+        }
+    }
+
+    /// <summary>Shows a new state. Focus follows, so that the change is announced once.</summary>
+    private void Show(View view)
+    {
+        _view = view;
+        _focusHeading = view != View.Loading;
+    }
+
+    private async Task LoadAsync()
+    {
+        var token = NewRun();
+        _working = false;
+        Show(View.Loading);
+        _error = null;
+        try
+        {
+            var booking = await Bookings.Get(Id);
+            if (token.IsCancellationRequested) return;
+            if (booking is null) { Show(View.SessionEnded); return; }
+
+            // The guest left the payment page: tell the server so the hold is released. Only a booking that is
+            // still waiting is touched: one that was paid meanwhile, in another tab, is shown as it is.
+            if (IsTrue(Cancelled) && booking.Status == BookingStatus.Pending)
+            {
+                booking = await Bookings.Abandon(Id);
+                if (token.IsCancellationRequested) return;
+                if (booking is null) { Show(View.SessionEnded); return; }
+            }
+
+            _booking = booking;
+            if (booking.Status == BookingStatus.Pending) await PollAsync(token);
+            else Show(View.Result);
+        }
+        catch (ApiException e)
+        {
+            if (token.IsCancellationRequested) return;
+            Fail(e);
+        }
+    }
+
+    private static bool IsTrue(string? text) => string.Equals(text, "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Asks Stripe, through the API, every few seconds for a short while, and stops at the first answer that is not "waiting".</summary>
+    private async Task PollAsync(CancellationToken token)
+    {
+        Show(View.Checking);
+        StateHasChanged();
+        for (var attempt = 0; attempt < Polling.Attempts; attempt++)
+        {
+            var booking = await Bookings.CheckPayment(Id);
+            if (token.IsCancellationRequested) return;
+            if (booking is null) { Show(View.SessionEnded); return; }
+
+            _booking = booking;
+            if (booking.Status != BookingStatus.Pending) break;
+            if (attempt == Polling.Attempts - 1) break;
+
+            try
+            {
+                await Task.Delay(Polling.Interval, Clock, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+
+        Show(View.Result);
+    }
+
+    private async Task CheckAgainAsync()
+    {
+        if (_working) return;
+
+        var token = NewRun();
+        _working = true;
+        _error = null;
+        try
+        {
+            await PollAsync(token);
+        }
+        catch (ApiException e)
+        {
+            if (!token.IsCancellationRequested) Fail(e);
+        }
+        finally
+        {
+            _working = false;
+        }
+    }
+
+    private async Task ReleaseAsync()
+    {
+        if (_working) return;
+
+        var token = NewRun();
+        _working = true;
+        _releaseError = null;
+        try
+        {
+            var booking = await Bookings.Abandon(Id);
+            if (token.IsCancellationRequested) return;
+            if (booking is null) { _confirmRelease = false; Show(View.SessionEnded); return; }
+
+            _booking = booking;
+            _confirmRelease = false;
+            Show(View.Result);
+        }
+        catch (ApiException e)
+        {
+            _releaseError = e.Is(ErrorCodes.NotFound) ? "We couldn't find this booking." : e.Message;
+        }
+        finally
+        {
+            _working = false;
+        }
+    }
+
+    private void CancelRelease()
+    {
+        if (_working) return;
+
+        _confirmRelease = false;
+        _releaseError = null;
+    }
+
+    private void Fail(ApiException e)
+    {
+        _error = e;
+        Show(e.Status == HttpStatusCode.NotFound ? View.NotFound
+            : e.Is(ErrorCodes.PaymentUnavailable) ? View.Unavailable : View.Error);
+    }
+
+    /// <summary>Starts a run and stops the one before it: a new load, "Check again" or leaving never races an older one.</summary>
+    private CancellationToken NewRun()
+    {
+        _checks?.Cancel();
+        _checks?.Dispose();
+        _checks = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        return _checks.Token;
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _checks?.Dispose();
+        _lifetime.Dispose();
+    }
+}

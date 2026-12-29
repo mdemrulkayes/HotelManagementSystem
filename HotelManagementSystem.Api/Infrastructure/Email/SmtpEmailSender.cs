@@ -65,10 +65,14 @@ public sealed class SmtpEmailSender : IEmailSender
             cancellationToken.ThrowIfCancellationRequested();
 
             var reason = limit.IsCancellationRequested ? "timed out" : exception.GetType().Name;
+            var permanent = exception is ParseException or FormatException;
             if (exception is SmtpCommandException command)
+            {
                 reason += $", SMTP status {(int)command.StatusCode}";
+                permanent = (int)command.StatusCode >= 500;
+            }
 
-            throw new EmailDeliveryException($"Email delivery failed ({reason}).");
+            throw new EmailDeliveryException($"Email delivery failed ({reason}).", permanent);
         }
     }
 

@@ -5,14 +5,11 @@ namespace HotelManagementSystem.UnitTests.Architecture;
 
 /// <summary>
 /// Only <c>BookingRules</c> sets a booking's status or refund state, creates a booking, or writes a history row
-/// (architecture 2.2). Exempt: <c>DataAccess/Setup</c> (another assembly) and the old checkout, until it is deleted.
+/// (architecture 2.2). Exempt: <c>DataAccess/Setup</c>, which is another assembly.
 /// </summary>
 internal static class BookingStateRules
 {
     private const string Rules = "BookingRules";
-
-    /// <summary>The old checkout, deleted when the guest pages stop using it (slice 4, task 4.4).</summary>
-    private static readonly string[] Old = ["Bookings.RoomOrderMapping", "Bookings.VerifyOrderPayment", "Bookings.CreateOrder"];
 
     private static readonly string[] Setters = ["set_Status", "set_RefundState"];
 
@@ -22,7 +19,7 @@ internal static class BookingStateRules
         foreach (var type in architecture.Types)
         {
             var area = FeatureRules.Area(type, root);
-            if (area is null || FeatureRules.IsOld(area) || IsRules(type, root) || IsOld(type, root))
+            if (area is null || IsRules(type, root))
                 continue;
 
             foreach (var call in type.Dependencies.OfType<MethodCallDependency>())
@@ -40,7 +37,4 @@ internal static class BookingStateRules
 
     private static bool IsRules(IType type, string root) =>
         type.FullName.StartsWith($"{root}.Shared.{Rules}", StringComparison.Ordinal);
-
-    private static bool IsOld(IType type, string root) =>
-        Old.Any(name => type.FullName.StartsWith($"{root}.{name}", StringComparison.Ordinal));
 }

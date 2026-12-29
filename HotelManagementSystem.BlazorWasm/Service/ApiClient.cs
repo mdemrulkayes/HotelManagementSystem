@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Common.Contracts.Bookings;
 
 namespace HotelManagementSystem.BlazorWasm.Service;
 
@@ -59,12 +60,14 @@ public sealed class ApiClient(HttpClient client)
             ?? (response.Headers.TryGetValues("X-Reference-Id", out var values) ? values.FirstOrDefault() : null);
 
         // A 500 carries nothing for the user. 503 (payments off) does.
+        var code = Text(body, "code");
         if ((int)status >= 500 && status != HttpStatusCode.ServiceUnavailable)
-            return new ApiException(ServerErrorText, status, referenceId);
+            return new ApiException(ServerErrorText, status, referenceId, code: code);
 
-        var message = Text(body, "detail") ?? Text(body, "errorMessage") ?? FieldErrors(body)
+        var message = Text(body, "detail") ?? FieldErrors(body)
             ?? ((int)status >= 500 ? ServerErrorText : RefusedText);
-        return new ApiException(message, status, referenceId);
+        return new ApiException(message, status, referenceId, code: code, bookingId: Number(body, "bookingId"),
+            fieldErrors: FieldErrorMap(body), currentStatus: CurrentStatusOf(body));
     }
 
     private static string? Text(JsonElement body, string name) =>
@@ -72,6 +75,33 @@ public sealed class ApiClient(HttpClient client)
         && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text
             ? text
             : null;
+
+    private static int? Number(JsonElement body, string name) =>
+        body.ValueKind == JsonValueKind.Object && body.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : null;
+
+    private static BookingStatus? CurrentStatusOf(JsonElement body)
+    {
+        var text = Text(body, "currentStatus");
+        return text is not null && Enum.GetValues<BookingStatus>().Select(s => (BookingStatus?)s)
+            .FirstOrDefault(s => string.Equals(s.ToString(), text, StringComparison.OrdinalIgnoreCase)) is { } found
+            ? found
+            : null;
+    }
+
+    private static Dictionary<string, string[]> FieldErrorMap(JsonElement body)
+    {
+        var map = new Dictionary<string, string[]>();
+        if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("errors", out var errors)
+            || errors.ValueKind != JsonValueKind.Object)
+            return map;
+
+        foreach (var field in errors.EnumerateObject().Where(f => f.Value.ValueKind == JsonValueKind.Array))
+            map[field.Name] = [.. field.Value.EnumerateArray().Select(m => m.ToString())];
+        return map;
+    }
 
     private static string? FieldErrors(JsonElement body)
     {

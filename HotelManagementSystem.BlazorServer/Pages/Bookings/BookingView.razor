@@ -1,0 +1,336 @@
+@page "/bookings/{Id:int}"
+@attribute [Authorize(Roles = AdminAccess.AdminOnly)]
+@implements IDisposable
+@using System.Threading
+@using Business.Bookings
+@using Business.Shared
+@using Common.Contracts.Bookings
+@using Common.Contracts.Shared
+@using Microsoft.Extensions.Logging
+@inject IBookingAdminService Bookings
+@inject AuthenticationStateProvider State
+@inject Focus Focus
+@inject ILogger<BookingView> Logger
+
+<PageTitle>@Heading - Hotel Admin</PageTitle>
+<p><a href="bookings">Back to bookings</a></p>
+
+@if (_notFound)
+{
+    <PageHeader Title="Booking not found" HeadingId="booking-title" />
+    <EmptyState Title="This booking does not exist." Text="It may have been removed, or the link is wrong.">
+        <a class="btn btn-secondary" href="bookings">Back to bookings</a>
+    </EmptyState>
+}
+else if (_loadMessage is not null)
+{
+    <PageHeader Title="Booking" HeadingId="booking-title" />
+    <ErrorState Message="@_loadMessage" ReferenceId="@_loadReference" OnRetry="LoadAsync" />
+}
+else if (_detail is null)
+{
+    <PageHeader Title="Booking" HeadingId="booking-title" />
+    <LoadingState What="the booking" />
+}
+else
+{
+    var b = _detail.Booking;
+    <PageHeader Title="@Heading" HeadingId="booking-title">
+        <Actions>
+            <span class="badge @BookingText.StatusBadge(b.Status)">@BookingText.Status(b.Status)</span>
+            @if (b.RefundState != RefundState.None)
+            {
+                <span class="badge @BookingText.RefundBadge(b.RefundState)">@BookingText.Refund(b.RefundState)</span>
+            }
+        </Actions>
+    </PageHeader>
+
+    @if (_success is not null)
+    {
+        <Banner Tone="Tone.Success" Text="@_success" OnDismiss="() => _success = null" />
+    }
+    @if (_conflict is not null)
+    {
+        <Banner Tone="Tone.Warning" Title="This booking changed" Text="@_conflict" />
+    }
+    @if (b.NeedsReview)
+    {
+        <Banner Tone="Tone.Warning" Title="Needs review" Text="@(b.ReviewNote ?? "Check this booking's dates and payment.")" />
+    }
+
+    <section aria-labelledby="actions-heading" class="panel">
+        <h2 id="actions-heading">Actions</h2>
+        <div class="row-actions">
+            @if (b.Status == BookingStatus.Confirmed)
+            {
+                <Button Variant="ButtonVariant.Primary" Label="Check in" Disabled="@(_busy || !_detail.CheckIn.Allowed)"
+                        aria-describedby="@(_detail.CheckIn.Allowed ? null : "why-checkin")" OnClick="_ => Ask(Kind.CheckIn)" />
+            }
+            @if (b.Status == BookingStatus.CheckedIn)
+            {
+                <Button Variant="ButtonVariant.Primary" Label="Check out" Disabled="@(_busy || !_detail.CheckOut.Allowed)"
+                        aria-describedby="@(_detail.CheckOut.Allowed ? null : "why-checkout")" OnClick="_ => Ask(Kind.CheckOut)" />
+            }
+            @if (b.Status == BookingStatus.Confirmed)
+            {
+                <Button Variant="ButtonVariant.Danger" Label="@(Paid ? "Cancel and refund" : "Cancel booking")" Disabled="@(_busy || !_detail.Cancel.Allowed)"
+                        aria-describedby="@(_detail.Cancel.Allowed ? null : "why-cancel")" OnClick="_ => Ask(Kind.Cancel)" />
+            }
+            @if (b.RefundState == RefundState.Failed)
+            {
+                <Button Variant="ButtonVariant.Secondary" Label="Retry refund" Disabled="@(_busy || !_detail.RetryRefund.Allowed)"
+                        aria-describedby="@(_detail.RetryRefund.Allowed ? null : "why-retry")" OnClick="_ => Ask(Kind.Retry)" />
+            }
+        </div>
+        @if (b.Status == BookingStatus.Confirmed && !_detail.CheckIn.Allowed)
+        {
+            <p id="why-checkin" class="hint">@_detail.CheckIn.BlockedReason</p>
+        }
+        @if (b.Status == BookingStatus.CheckedIn && !_detail.CheckOut.Allowed)
+        {
+            <p id="why-checkout" class="hint">@_detail.CheckOut.BlockedReason</p>
+        }
+        @if (b.Status == BookingStatus.Confirmed && !_detail.Cancel.Allowed)
+        {
+            <p id="why-cancel" class="hint">@_detail.Cancel.BlockedReason</p>
+        }
+        @if (b.RefundState == RefundState.Failed && !_detail.RetryRefund.Allowed)
+        {
+            <p id="why-retry" class="hint">@_detail.RetryRefund.BlockedReason</p>
+        }
+        @if (b.Status is BookingStatus.Pending or BookingStatus.Expired or BookingStatus.Cancelled or BookingStatus.CheckedOut
+             && b.RefundState != RefundState.Failed)
+        {
+            <p class="hint">No action is available for this booking.</p>
+        }
+    </section>
+
+    <section aria-labelledby="guest-heading" class="panel">
+        <h2 id="guest-heading">Guest and stay</h2>
+        <dl>
+            <dt>Guest</dt><dd>@BookingText.OrNotRecorded(b.GuestName)</dd>
+            <dt>Email</dt><dd>@BookingText.OrNotRecorded(_detail.GuestEmail)</dd>
+            <dt>Phone</dt><dd>@BookingText.OrNotRecorded(_detail.GuestPhone)</dd>
+            <dt>Hotel</dt><dd>@b.HotelName</dd>
+            <dt>Room</dt><dd>@b.RoomName</dd>
+            <dt>Dates</dt><dd>@BookingText.Stay(b.CheckIn, b.CheckOut)</dd>
+            <dt>Guests</dt><dd>@(_detail.Guests?.ToString() ?? BookingText.NotRecorded)</dd>
+            <dt>Cancellation window</dt><dd>@(_detail.CancellationWindowDays == 1 ? "1 day" : $"{_detail.CancellationWindowDays} days") before check-in</dd>
+            <dt>Hotel date today</dt><dd>@BookingText.Date(_detail.HotelToday)</dd>
+        </dl>
+    </section>
+
+    <section aria-labelledby="folio-heading" class="panel">
+        <h2 id="folio-heading">Folio</h2>
+        <dl>
+            <dt>Nightly rate</dt><dd>@(_detail.NightlyRate is { } rate ? BookingText.Money(rate) : BookingText.NotRecorded)</dd>
+            <dt>Subtotal</dt><dd>@BookingText.Money(b.Subtotal)</dd>
+            <dt>Tax (@_detail.TaxPercent.ToString("0.##", CultureInfo.InvariantCulture) %)</dt><dd>@BookingText.Money(b.Tax)</dd>
+            <dt>Total</dt><dd>@BookingText.Money(b.Total)</dd>
+            <dt>Payment reference</dt><dd>@(_detail.PaymentReference ?? "No payment received")</dd>
+            <dt>Refund</dt><dd>@BookingText.Refund(b.RefundState)</dd>
+            <dt>Refund reference</dt><dd>@(_detail.RefundReference ?? "None")</dd>
+            <dt>Confirmation email</dt><dd>@BookingText.Email(_detail.ConfirmationEmail)</dd>
+            <dt>Cancellation email</dt><dd>@BookingText.Email(_detail.CancellationEmail)</dd>
+            @if (_detail.RefundFailureReason is not null)
+            {
+                <dt>Refund failure</dt><dd>@_detail.RefundFailureReason</dd>
+            }
+        </dl>
+    </section>
+
+    <section aria-labelledby="history-heading" class="panel">
+        <h2 id="history-heading">History</h2>
+        @if (_detail.History.Count == 0)
+        {
+            <p>No changes are recorded for this booking.</p>
+        }
+        else
+        {
+            <table class="data-table" role="table">
+                <caption class="visually-hidden">History of this booking</caption>
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th scope="col" role="columnheader">When</th>
+                        <th scope="col" role="columnheader">Change</th>
+                        <th scope="col" role="columnheader">By</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                    @foreach (var e in _detail.History)
+                    {
+                        <tr role="row">
+                            <td role="cell" class="nowrap" data-label="When">@BookingText.Moment(e.At)</td>
+                            <td role="cell" data-label="Change">@Change(e)</td>
+                            <td role="cell" data-label="By">@e.Actor</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <Dialog Open="_pending is not null" Title="@DialogTitle" ConfirmLabel="@ConfirmLabel" CancelLabel="@CancelLabel"
+            Danger="@(_kind == Kind.Cancel)" Busy="_busy" BusyLabel="Working..." Error="@_dialogError"
+            OnConfirm="ConfirmAsync" OnCancel="CloseDialog">
+        <p>@Consequence</p>
+    </Dialog>
+}
+
+@code {
+    private enum Kind { CheckIn, CheckOut, Cancel, Retry }
+
+    [Parameter] public int Id { get; set; }
+
+    private readonly CancellationTokenSource _leaving = new();
+    private BookingDetail? _detail;
+    private Kind? _pending;
+    private Kind _kind;
+    private bool _notFound;
+    private bool _busy;
+    private bool _focusTitle;
+    private string? _success;
+    private string? _conflict;
+    private string? _loadMessage;
+    private string? _loadReference;
+    private string? _dialogError;
+
+    private string Heading => _detail is null ? "Booking" : $"Booking {_detail.Booking.Reference}";
+    private bool Paid => _detail?.PaymentReference is not null;
+    private string GuestName => _detail is null ? "" : BookingText.OrNotRecorded(_detail.Booking.GuestName);
+
+    private string DialogTitle => _detail is null ? "" : _kind switch
+    {
+        Kind.CheckIn => $"Check in {GuestName} to {_detail.Booking.RoomName}?",
+        Kind.CheckOut => $"Check out {GuestName}?",
+        Kind.Cancel when Paid => $"Cancel booking {_detail.Booking.Reference} and refund {BookingText.Money(_detail.Booking.Total)}? This can't be undone.",
+        Kind.Cancel => $"Cancel booking {_detail.Booking.Reference}? This can't be undone.",
+        _ => $"Retry the {BookingText.Money(_detail.Booking.Total)} refund?",
+    };
+
+    private string Consequence => _detail is null ? "" : _kind switch
+    {
+        Kind.CheckIn => "The booking becomes Checked in.",
+        Kind.CheckOut => "The booking becomes Checked out. The stay is finished.",
+        Kind.Cancel when Paid => $"The dates become free. {BookingText.Money(_detail.Booking.Total)} goes back to the guest's card: the refund is requested now and shows Refunded when Stripe confirms it.",
+        Kind.Cancel => "The dates become free. No payment was received for this booking, so no money goes back.",
+        _ => "The refund is requested again. Stripe is checked first, so the guest cannot be refunded twice.",
+    };
+
+    private string ConfirmLabel => _kind switch
+    {
+        Kind.CheckIn => "Check in",
+        Kind.CheckOut => "Check out",
+        Kind.Cancel => Paid ? "Cancel and refund" : "Cancel booking",
+        _ => "Retry refund",
+    };
+
+    private string CancelLabel => _kind == Kind.Cancel ? "Keep booking" : "Not now";
+
+    private static string Change(BookingEvent e) => (e.Status, e.RefundState) switch
+    {
+        ({ } s, { } r) => $"{BookingText.Status(s)}, {BookingText.Refund(r).ToLowerInvariant()}",
+        ({ } s, null) => BookingText.Status(s),
+        (null, { } r) => BookingText.Refund(r),
+        _ => "No change recorded",
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The route already refuses others; this keeps the data unread if the page is ever rendered elsewhere.
+        if (await AdminAccess.ActorAsync(State) is null) return;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loadMessage = _loadReference = null;
+        _notFound = false;
+        _detail = null;
+        var (detail, result) = await AdminCalls.QueryAsync(State, Logger, "loading the booking",
+            a => Bookings.GetAsync(a, Id, _leaving.Token), _leaving.Token);
+        if (result.Ok)
+            _detail = detail;
+        else if (result.Refusal?.Code == ErrorCodes.NotFound)
+            _notFound = true;
+        else
+        {
+            _loadMessage = result.Message;
+            _loadReference = result.ReferenceId;
+        }
+    }
+
+    private void Ask(Kind kind)
+    {
+        _success = _conflict = _dialogError = null;
+        _kind = kind;
+        _pending = kind;
+    }
+
+    private void CloseDialog() => _pending = null;
+
+    private async Task ConfirmAsync()
+    {
+        if (_busy || _pending is not { } kind || _detail is null) return;
+        _busy = true;
+        _dialogError = null;
+        var version = _detail.Version;
+        BookingDetail? updated = null;
+        var result = await AdminCalls.RunAsync(State, Logger, "changing a booking", async a =>
+        {
+            var ct = _leaving.Token;
+            updated = kind switch
+            {
+                Kind.CheckIn => await Bookings.CheckInAsync(a, Id, version, ct),
+                Kind.CheckOut => await Bookings.CheckOutAsync(a, Id, version, ct),
+                Kind.Cancel => await Bookings.CancelAsync(a, Id, version, ct),
+                _ => await Bookings.RetryRefundAsync(a, Id, version, ct),
+            };
+        }, _leaving.Token);
+        _busy = false;
+
+        if (result.Ok && updated is not null)
+        {
+            _pending = null;
+            _detail = updated;
+            _success = kind switch
+            {
+                Kind.CheckIn => "Checked in.",
+                Kind.CheckOut => "Checked out.",
+                Kind.Cancel when updated.Booking.RefundState != RefundState.None => "Booking cancelled. Refund requested.",
+                Kind.Cancel => "Booking cancelled.",
+                _ => "Refund retry started.",
+            };
+            _focusTitle = true;
+            return;
+        }
+
+        if (result.Refusal?.Code == ErrorCodes.StatusChanged)
+        {
+            // Someone else acted first: say what it is now, then show it as it is.
+            _pending = null;
+            var now = result.Refusal.CurrentStatus is { } status ? $"It's now {BookingText.Status(status)}." : result.Refusal.Message;
+            await LoadAsync();
+            _conflict = $"This booking changed. {now} The latest version is shown.";
+            _focusTitle = true;
+            return;
+        }
+
+        _dialogError = result.ReferenceId is null ? result.Message : $"{result.Message} Reference: {result.ReferenceId}";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusTitle) return;
+        _focusTitle = false;
+
+        // The button that opened the dialog may be gone now.
+        await Focus.ByIdAsync("booking-title");
+    }
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

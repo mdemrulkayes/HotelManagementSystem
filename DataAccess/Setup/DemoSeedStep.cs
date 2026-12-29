@@ -33,18 +33,18 @@ internal sealed class DemoSeedStep(IConfiguration configuration) : IUpgradeStep
         new("Harbour Lights Hotel", "12 Quay Street, London", "Europe/London", 20m,
         [
             new("Harbour Suite", "Suite", "A corner suite with a view of the water, a sitting area and a large bed.",
-                3, 240m, 52m, ["Wi-Fi", "Air conditioning", "Breakfast included", "Balcony"],
+                3, 240m, 560m, ["Wi-Fi", "Air conditioning", "Breakfast included", "Balcony"],
                 ["demo-room-1.png", "demo-room-5.png"]),
             new("Garden Double", "Standard", "A quiet double room facing the garden.",
-                2, 120m, 24m, ["Wi-Fi", "Breakfast included"], ["demo-room-2.png"]),
+                2, 120m, 260m, ["Wi-Fi", "Breakfast included"], ["demo-room-2.png"]),
         ]),
         new("Desert Rose Resort", "800 Mesa Road, Phoenix", "America/Phoenix", 8.6m,
         [
             new("Dune Deluxe", "Deluxe", "A deluxe room with warm colours and a private terrace.",
-                2, 180m, 34m, ["Wi-Fi", "Air conditioning", "Pool access", "Parking"],
+                2, 180m, 365m, ["Wi-Fi", "Air conditioning", "Pool access", "Parking"],
                 ["demo-room-3.png", "demo-room-6.png"]),
             new("Cactus Single", "Standard", "A compact single room close to the pool.",
-                1, 90m, 16m, ["Wi-Fi", "Air conditioning", "Pool access"], ["demo-room-4.png"]),
+                1, 90m, 170m, ["Wi-Fi", "Air conditioning", "Pool access"], ["demo-room-4.png"]),
         ]),
     ];
 

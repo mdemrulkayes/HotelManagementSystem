@@ -7,7 +7,6 @@ using HotelManagementSystem.BlazorWasm.Service;
 using HotelManagementSystem.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using RoomDetailsPage = HotelManagementSystem.BlazorWasm.Pages.HotelRooms.RoomDetails;
 using RoomList = HotelManagementSystem.BlazorWasm.Pages.HotelRooms.Index;
 
 namespace HotelManagementSystem.UnitTests.Guest;
@@ -28,9 +27,11 @@ public class GuestCatalogTests : GuestContext
 
     private void Options200() => Api.On("GET /api/search-options", HttpStatusCode.OK, Options);
 
-    private IRenderedComponent<RoomList> RoomsAt(string query = "")
+    private const string Stay = "?checkIn=2027-01-12&checkOut=2027-01-13&guests=1";
+
+    private IRenderedComponent<RoomList> RoomsAt(string query = Stay)
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo("/hotel/rooms" + query);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/rooms" + query);
         return Render<RoomList>();
     }
 
@@ -52,8 +53,20 @@ public class GuestCatalogTests : GuestContext
             Assert.Contains("120.50 USD a night", page.Find(".room-rate").TextContent);
             Assert.Equal("Sign in to view and book: Sea View 2", page.Find(".room-price a").TextContent.Trim());
             Assert.Equal("1 room listed", page.Find(".results-count").TextContent);
-            Assert.Equal("hotel/room-details/2", page.Find(".room-price a").GetAttribute("href"));
+            Assert.Equal("rooms/2?checkIn=2027-01-12&checkOut=2027-01-13&guests=1", page.Find(".room-price a").GetAttribute("href"));
         });
+    }
+
+    [Fact]
+    public void Rooms_TheRoomLinks_KeepTheStayAndTheFilters()
+    {
+        Options200();
+        Api.On("GET /api/rooms", HttpStatusCode.OK, Result(1, 1, true, Summary(2, "Sea View 2")));
+
+        var page = RoomsAt(Stay + "&typeId=6&maxRate=150&amenityIds=3&amenityIds=2");
+
+        page.WaitForAssertion(() => Assert.Equal("rooms/2?checkIn=2027-01-12&checkOut=2027-01-13&guests=1&typeId=6&maxRate=150&amenityIds=2&amenityIds=3",
+            page.Find(".room-price a").GetAttribute("href")));
     }
 
     [Fact]
@@ -74,8 +87,11 @@ public class GuestCatalogTests : GuestContext
         Assert.Contains("amenityIds=3&amenityIds=2", call);
         Assert.Contains("maxRate=150.5", call);
         Assert.Equal("150.5", page.Find("#filter-rate").GetAttribute("value"));
-        Assert.Equal("2", page.Find("#filter-guests").GetAttribute("value"));
-        Assert.Contains("Filters (6)", page.Find(".filter-toggle").TextContent);
+        Assert.Equal("2", page.Find("#stay-guests").GetAttribute("value"));
+        Assert.Contains("1", page.Find("#stay-hotel").InnerHtml);
+        // Hotel and guests are in the search bar, so the panel counts type, rate and the two amenities.
+        Assert.Contains("Filters (4)", page.Find(".filter-toggle").TextContent);
+        Assert.Empty(page.FindAll("#filter-guests, #filter-hotel"));
         Assert.Equal("2027-01-23", page.Find("#check-out").GetAttribute("value"));
     }
 
@@ -102,7 +118,7 @@ public class GuestCatalogTests : GuestContext
     }
 
     [Fact]
-    public void Rooms_RejectsAWrongRateAndGuests_WithoutSearchingAgain()
+    public void Rooms_RejectsAWrongRate_WithoutSearchingAgain()
     {
         Options200();
         Api.On("GET /api/rooms", HttpStatusCode.OK, Result(1, 1, true, Summary(2, "Sea View 2")));
@@ -111,14 +127,73 @@ public class GuestCatalogTests : GuestContext
         var before = Api.Addresses.Count;
 
         page.Find("#filter-rate").Input("abc");
-        page.Find("#filter-guests").Input("0");
         page.Find("form.filter-panel").Submit();
 
         Assert.Contains("Enter a rate above 0", page.Find("#filter-rate-error").TextContent);
-        Assert.Contains("whole number of guests", page.Find("#filter-guests-error").TextContent);
         Assert.Equal("true", page.Find("#filter-rate").GetAttribute("aria-invalid"));
         Assert.Equal(before, Api.Addresses.Count);
         Assert.DoesNotContain("maxRate", Services.GetRequiredService<NavigationManager>().Uri);
+    }
+
+    [Fact]
+    public void Rooms_WithoutDates_StartOnTheHotelsToday_FromTheServer_AndPutThemInTheAddress()
+    {
+        Options200();
+        Api.On("GET /api/rooms", HttpStatusCode.OK, Result(1, 1, true, Summary(2, "Sea View 2")));
+
+        var page = RoomsAt("");
+
+        page.WaitForAssertion(() => Assert.Equal("Sea View 2", page.Find(".room-row h2").TextContent));
+        Assert.EndsWith("rooms?guests=1&checkIn=2027-01-12&checkOut=2027-01-13", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.Contains("checkIn=2027-01-12", RoomsCall);
+        Assert.Contains("guests=1", RoomsCall);
+    }
+
+    [Fact]
+    public void Rooms_WithoutDates_AndWithoutHotels_AsksForDatesInsteadOfGuessing()
+    {
+        Api.On("GET /api/search-options", HttpStatusCode.OK, new SearchOptions([], [], []));
+
+        var page = RoomsAt("");
+
+        page.WaitForAssertion(() => Assert.Contains("Choose your check-in and check-out dates", page.Find(".banner").TextContent));
+        Assert.DoesNotContain(Api.Addresses, a => a.StartsWith("/api/rooms", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Rooms_TheSearchBar_ChangesTheAddress_OnlyOnSearch_AndKeepsTheFilters()
+    {
+        Options200();
+        Api.On("GET /api/rooms", HttpStatusCode.OK, Result(1, 1, true, Summary(2, "Sea View 2")));
+        var page = RoomsAt("?typeId=6&checkIn=2027-01-20&checkOut=2027-01-23&guests=2");
+        page.WaitForElement(".room-row");
+
+        page.Find("#check-in").Change("2027-02-01");
+        page.Find("#stay-guests").Input("3");
+        Assert.DoesNotContain("2027-02-01", Services.GetRequiredService<NavigationManager>().Uri);
+        page.Find("form.stay-search").Submit();
+
+        var uri = Services.GetRequiredService<NavigationManager>().Uri;
+        Assert.Contains("checkIn=2027-02-01", uri);
+        Assert.Contains("checkOut=2027-02-02", uri);
+        Assert.Contains("guests=3", uri);
+        Assert.Contains("typeId=6", uri);
+        page.WaitForAssertion(() => Assert.Contains("guests=3", RoomsCall));
+    }
+
+    [Fact]
+    public void Rooms_TheServersFieldErrors_AreShownByTheSearchBar()
+    {
+        Options200();
+        Api.On("GET /api/rooms", HttpStatusCode.BadRequest, new
+        {
+            code = "validation_failed",
+            errors = new Dictionary<string, string[]> { ["checkIn"] = ["Check-in is in the past."] }
+        });
+
+        var page = RoomsAt("?checkIn=2020-01-01&checkOut=2020-01-02&guests=1");
+
+        page.WaitForAssertion(() => Assert.Contains("Check-in is in the past.", page.Find("#check-in-error").TextContent));
     }
 
     [Fact]
@@ -241,71 +316,6 @@ public class GuestCatalogTests : GuestContext
 
         page.WaitForAssertion(() =>
             Assert.Equal("No photo of Sea View 2 yet", page.Find(".room-row [role=img]").GetAttribute("aria-label")));
-    }
-
-    [Fact]
-    public async Task RoomPage_ShowsTheInformationFromE6_AndTheBookingPanelFromTheOldRecord()
-    {
-        await SignInAsync();
-        Api.On("GET /api/rooms/2", HttpStatusCode.OK, new RoomDetails(2, "Sea View 2", 1, "Harbour Hotel", "4 Quay Road",
-            new DateOnly(2027, 1, 12), "Double", ["Wifi", "Balcony"], "A room.", 320m, 2, 120.50m,
-            ["http://img.test/a.jpg", "http://img.test/b.jpg"], null, 0));
-        Api.On("GET /api/hotelrooms/2", HttpStatusCode.OK,
-            new HotelRoomDTO { Id = 2, Name = "Sea View 2", RegularRate = 120.50m, IsBooked = true });
-
-        var page = Render<RoomDetailsPage>(p => p.Add(x => x.Id, 2));
-
-        page.WaitForAssertion(() =>
-        {
-            Assert.Equal("Sea View 2", page.Find("h1").TextContent);
-            Assert.Equal("Harbour Hotel, 4 Quay Road", page.Find(".room-subtitle").TextContent);
-            Assert.Contains("Double, up to 2 guests, 320 sq ft", page.Find(".room-facts").TextContent);
-            Assert.Equal(["Wifi", "Balcony"], page.FindAll(".amenity-list li").Select(li => li.TextContent));
-            Assert.Equal(2, page.FindAll(".gallery-thumbs li").Count);
-            Assert.Equal("Sea View 2, photo 1 of 2", page.Find(".gallery .arch img").GetAttribute("alt"));
-            Assert.True(page.Find("button[type=submit]").HasAttribute("disabled"));
-        });
-    }
-
-    [Fact]
-    public async Task RoomPage_WithoutPhotos_ShowsTheFallback()
-    {
-        await SignInAsync();
-        Api.On("GET /api/rooms/2", HttpStatusCode.OK, new RoomDetails(2, "Sea View 2", 1, "Harbour Hotel", "4 Quay Road",
-            new DateOnly(2027, 1, 12), "Double", [], "A room.", 320m, 1, 120.50m, [], null, 0));
-        Api.On("GET /api/hotelrooms/2", HttpStatusCode.OK, new HotelRoomDTO { Id = 2, Name = "Sea View 2", RegularRate = 120.50m });
-
-        var page = Render<RoomDetailsPage>(p => p.Add(x => x.Id, 2));
-
-        page.WaitForAssertion(() =>
-        {
-            Assert.Equal("No photo of Sea View 2 yet", page.Find(".gallery [role=img]").GetAttribute("aria-label"));
-            Assert.Contains("No amenities are listed", page.Find(".room-about").TextContent);
-            Assert.Contains("up to 1 guest,", page.Find(".room-facts").TextContent);
-        });
-    }
-
-    [Fact]
-    public async Task RoomPage_WhenOnlyTheBookingRecordFails_KeepsTheInformation_AndRetries()
-    {
-        await SignInAsync();
-        Api.On("GET /api/rooms/2", HttpStatusCode.OK, new RoomDetails(2, "Sea View 2", 1, "Harbour Hotel", "4 Quay Road",
-            new DateOnly(2027, 1, 12), "Double", [], "A room.", 320m, 2, 120.50m, [], null, 0));
-        Api.Fail("GET /api/hotelrooms/2");
-
-        var page = Render<RoomDetailsPage>(p => p.Add(x => x.Id, 2));
-
-        page.WaitForAssertion(() =>
-        {
-            Assert.Equal("Sea View 2", page.Find("h1").TextContent);
-            Assert.Contains(ApiClient.UnreachableText, page.Find(".booking [role=alert]").TextContent);
-        });
-        Assert.Empty(page.FindAll("button[type=submit]"));
-
-        Api.On("GET /api/hotelrooms/2", HttpStatusCode.OK, new HotelRoomDTO { Id = 2, Name = "Sea View 2", RegularRate = 120.50m });
-        page.Find(".booking .banner-action button").Click();
-
-        page.WaitForAssertion(() => Assert.False(page.Find("button[type=submit]").HasAttribute("disabled")));
     }
 
     [Fact]

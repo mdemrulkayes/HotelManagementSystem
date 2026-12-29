@@ -8,8 +8,9 @@ using static Microsoft.Playwright.Assertions;
 namespace HotelManagementSystem.EndToEndTests;
 
 /// <summary>
-/// AC-M7-01: the guest site's existing journeys against the running stack. They create nothing and need no data,
-/// except where a test skips and says what it needs.
+/// AC-M7-01, AC-M2-03: the guest site's journeys against the running stack. Only the checkout journey creates anything
+/// (a booking hold with Stripe's test key, released again at the end); the others need no data, except where a test
+/// skips and says what it needs.
 /// </summary>
 public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(browser)
 {
@@ -83,38 +84,38 @@ public sealed partial class GuestJourneys(BrowserFixture browser) : BrowserTest(
     }
 
     [Fact]
-    public async Task M2_03_checkout_stores_the_order_and_coming_back_asks_the_api_to_verify_the_payment()
+    public async Task M2_03_checkout_holds_the_room_opens_stripe_and_leaving_it_releases_the_hold()
     {
         var page = await GuestPageAsync();
         await SignInAsync(page);
         await OpenFirstRoomAsync(page);
-        var created = page.WaitForRequestAsync(r => r.Method == "POST" && r.Url.EndsWith("/api/roomorder", StringComparison.OrdinalIgnoreCase),
+        var created = page.WaitForResponseAsync(
+            r => r.Request.Method == "POST" && r.Url.EndsWith("/api/bookings", StringComparison.OrdinalIgnoreCase),
             new() { Timeout = 30_000 });
-        var payment = page.WaitForResponseAsync(r => r.Url.EndsWith("/api/stripepayment", StringComparison.OrdinalIgnoreCase), new() { Timeout = 30_000 });
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Continue to payment" }).ClickAsync();
 
-        var started = await payment;
+        var started = await created;
         Assert.SkipWhen(started.Status == 503, "The API has no Stripe key, so checkout cannot start.");
-        Assert.Equal(200, started.Status);
-        await created;
-        // Stripe's hosted page opens. Nothing is paid here.
+        Assert.Contains(started.Status, new[] { 200, 201 });
+        using var body = System.Text.Json.JsonDocument.Parse(await started.TextAsync());
+        var bookingId = body.RootElement.GetProperty("bookingId").GetInt32();
+        // Stripe's hosted payment page opens (test mode). Nothing is paid here.
         await page.WaitForURLAsync(new Regex(@"^https://checkout\.stripe\.com/"), new() { Timeout = 60_000 });
 
-        // The return address of the checkout. The page reads the stored order and asks the API about it.
-        var verify = page.WaitForRequestAsync(r => r.Method == "POST" && VerifyAddress().IsMatch(r.Url),
+        // Stripe's address for a guest who leaves the payment page. The page tells the API, which releases the hold.
+        var abandon = page.WaitForRequestAsync(r => r.Method == "POST" && AbandonAddress().IsMatch(r.Url),
             new() { Timeout = 30_000 });
-        await page.GotoAsync("/success-payment");
+        await page.GotoAsync($"/booking/{bookingId}?cancelled=true");
 
-        await verify;
-        // The payment was never made, so the booking is not confirmed.
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "We couldn't check your booking" }))
-            .ToBeVisibleAsync();
+        await abandon;
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Payment not completed" })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Your room is booked" })).ToHaveCountAsync(0);
     }
 
-    [GeneratedRegex(@"/api/roomorder/\d+/verify$", RegexOptions.IgnoreCase)]
-    private static partial Regex VerifyAddress();
+    [GeneratedRegex(@"/api/bookings/\d+/abandon$", RegexOptions.IgnoreCase)]
+    private static partial Regex AbandonAddress();
+
     [Theory]
     [InlineData("/", "Find a room for your stay")]
     [InlineData("/hotel/rooms", "Rooms")]

@@ -16,7 +16,7 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224081058_Bookings";
+    public override string LastMigrationId => "20261224084111_Reviews";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -329,6 +329,57 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("BookingStatusChanges");
             });
 
+        modelBuilder.Entity("DataAccess.Data.EmailMessage", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<int>("BookingId")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("CreatedUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<byte>("Kind")
+                    .HasColumnType("tinyint");
+
+                b.Property<string>("LastError")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<DateTime?>("NextTryUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime?>("SentUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<byte>("Status")
+                    .HasColumnType("tinyint");
+
+                b.Property<int>("Tries")
+                    .HasColumnType("int")
+                    .HasDefaultValue(0);
+
+                b.HasKey("Id");
+
+                b.HasIndex("BookingId", "Kind")
+                    .IsUnique();
+
+                b.HasIndex("Status", "NextTryUtc");
+
+                b.ToTable("EmailMessages", t =>
+                    {
+                        t.HasCheckConstraint("CK_EmailMessages_Kind", "[Kind] BETWEEN 1 AND 2");
+
+                        t.HasCheckConstraint("CK_EmailMessages_Status", "[Status] BETWEEN 1 AND 5");
+
+                        t.HasCheckConstraint("CK_EmailMessages_Tries", "[Tries] >= 0");
+                    });
+            });
+
         modelBuilder.Entity("DataAccess.Data.Hotel", b =>
             {
                 var id = b.Property<int>("Id")
@@ -493,6 +544,64 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("RoomId");
 
                 b.ToTable("HotelRoomImages");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.Review", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<int>("BookingId")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("CreatedUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("FirstName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("HiddenByUserId")
+                    .HasMaxLength(450)
+                    .HasColumnType("nvarchar(450)");
+
+                b.Property<bool>("IsHidden")
+                    .HasColumnType("bit")
+                    .HasDefaultValue(false);
+
+                b.Property<int>("RoomId")
+                    .HasColumnType("int");
+
+                b.Property<int>("Stars")
+                    .HasColumnType("int");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BookingId")
+                    .IsUnique();
+
+                b.HasIndex("HiddenByUserId")
+                    .HasFilter("[HiddenByUserId] IS NOT NULL");
+
+                b.HasIndex("RoomId", "IsHidden", "CreatedUtc");
+
+                b.ToTable("Reviews", t =>
+                    {
+                        t.HasCheckConstraint("CK_Reviews_FirstName", "LEN([FirstName]) >= 1");
+
+                        t.HasCheckConstraint("CK_Reviews_Stars", "[Stars] BETWEEN 1 AND 5");
+
+                        t.HasCheckConstraint("CK_Reviews_Text", "LEN([Text]) >= 1");
+                    });
             });
 
         modelBuilder.Entity("DataAccess.Data.RoomAmenity", b =>
@@ -714,6 +823,17 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Booking");
             });
 
+        modelBuilder.Entity("DataAccess.Data.EmailMessage", b =>
+            {
+                b.HasOne("DataAccess.Data.Booking", "Booking")
+                    .WithMany()
+                    .HasForeignKey("BookingId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Booking");
+            });
+
         modelBuilder.Entity("DataAccess.Data.HotelRoom", b =>
             {
                 b.HasOne("DataAccess.Data.Hotel", "Hotel")
@@ -742,6 +862,30 @@ partial class CoreDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("HotelRoom");
+            });
+
+        modelBuilder.Entity("DataAccess.Data.Review", b =>
+            {
+                b.HasOne("DataAccess.Data.Booking", "Booking")
+                    .WithOne()
+                    .HasForeignKey("DataAccess.Data.Review", "BookingId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("DataAccess.Data.ApplicationUser", null)
+                    .WithMany()
+                    .HasForeignKey("HiddenByUserId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("DataAccess.Data.HotelRoom", "Room")
+                    .WithMany()
+                    .HasForeignKey("RoomId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Booking");
+
+                b.Navigation("Room");
             });
 
         modelBuilder.Entity("DataAccess.Data.RoomAmenity", b =>

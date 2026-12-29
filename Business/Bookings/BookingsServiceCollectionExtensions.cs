@@ -14,8 +14,5 @@ public static class BookingsServiceCollectionExtensions
         .AddScoped<GetQuote>()
         .AddScoped<CheckoutSession>()
         .AddScoped<CreateBooking>()
-        .AddScoped<GetBooking>()
-        // The old checkout, until the guest pages change (slice 4, task 4.4).
-        .AddScoped<CreateOrder>()
-        .AddScoped<VerifyOrderPayment>();
+        .AddScoped<GetBooking>();
 }
