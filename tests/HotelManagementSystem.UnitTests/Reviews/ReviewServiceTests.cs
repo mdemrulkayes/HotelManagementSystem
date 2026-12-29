@@ -328,6 +328,12 @@ public sealed class ReviewServiceTests
         var one = await shop.Shop.GetMine().HandleAsync(ReviewShop.Ann, done, Token);
         Assert.Equal(3, one.ReviewStars);
         Assert.IsType<Contract.MyBooking>(one);
+        // The single booking (E11) says the same, so the review page can refuse before the form (Q1-04).
+        var get = new global::Business.Bookings.GetBooking(shop.Shop.Database.Factory(), shop.Shop.Clock);
+        var reviewed = await get.HandleAsync(ReviewShop.Ann, done, Token);
+        var free = await get.HandleAsync(ReviewShop.Ann, open, Token);
+        Assert.Equal((false, 3), (reviewed.CanReview, reviewed.ReviewStars));
+        Assert.Equal((true, null), (free.CanReview, free.ReviewStars));
     }
 
     [Fact]
