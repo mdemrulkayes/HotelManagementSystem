@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using DataAccess.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Business.Emails;
+namespace Business.Shared.Emails;
 
 /// <summary>
 /// The only code that writes an outbox row (architecture 6.7). The row is added to the caller's context, so it commits

@@ -1,6 +1,6 @@
 using Business.Bookings;
 using Business.Dashboard;
-using Business.Emails;
+using Business.Shared.Emails;
 using Business.Shared;
 using Common.Contracts.Shared;
 using DataAccess.Data;

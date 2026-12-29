@@ -1,6 +1,6 @@
 using System;
 
-namespace Business.Emails;
+namespace Business.Shared.Emails;
 
 /// <summary>What a booking email says, read from the booking when it is sent. Texts take nothing else.</summary>
 public sealed record EmailFacts(string Reference, string GuestName, string HotelName, string RoomName, DateOnly CheckIn,

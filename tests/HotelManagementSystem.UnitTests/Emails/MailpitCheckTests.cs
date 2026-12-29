@@ -25,7 +25,7 @@ public sealed class MailpitCheckTests
         {
             Host = parts[0], Port = int.Parse(parts[1]), Security = EmailSecurity.None, FromAddress = "no-reply@hms.localhost",
         }), NullLogger<SmtpEmailSender>.Instance);
-        var mail = global::Business.Emails.EmailTexts.Confirmation(new global::Business.Emails.EmailFacts("HB-000001", "<b>Ann</b>", "Grand", "Sea view",
+        var mail = global::Business.Shared.Emails.EmailTexts.Confirmation(new global::Business.Shared.Emails.EmailFacts("HB-000001", "<b>Ann</b>", "Grand", "Sea view",
             new DateOnly(2027, 1, 12), new DateOnly(2027, 1, 15), 2, 100m, 10m, 10m, 110m, false));
 
         await sender.SendAsync(new EmailMessage(recipient, mail.Subject, mail.Html, mail.Text), token);

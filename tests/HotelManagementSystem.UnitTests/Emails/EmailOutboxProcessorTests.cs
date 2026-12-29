@@ -1,4 +1,4 @@
-using Business.Emails;
+using Business.Shared.Emails;
 using DataAccess.Data;
 using HotelManagementSystem.Api.Infrastructure.Email;
 using HotelManagementSystem.Api.Workers;

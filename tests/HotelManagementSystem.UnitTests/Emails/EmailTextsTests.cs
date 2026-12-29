@@ -1,4 +1,4 @@
-using Business.Emails;
+using Business.Shared.Emails;
 
 namespace HotelManagementSystem.UnitTests.Emails;
 

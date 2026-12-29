@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 
-namespace Business.Emails;
+namespace Business.Shared.Emails;
 
 /// <summary>
 /// The words of the two booking emails (EM-01, EM-02, TX-01). Every value that came from a person or the catalogue is

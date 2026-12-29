@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Business.Emails;
+using Business.Shared.Emails;
 using Business.Shared;
 using DataAccess.Data;
 using Microsoft.EntityFrameworkCore;

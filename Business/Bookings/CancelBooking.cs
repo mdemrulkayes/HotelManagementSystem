@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Business.Emails;
+using Business.Shared.Emails;
 using Business.Shared;
 using Common.Contracts.Accounts;
 using DataAccess.Data;

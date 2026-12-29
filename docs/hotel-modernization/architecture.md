@@ -119,14 +119,14 @@ Applies to all new code from slice 2. The reasons and the options compared are i
 
 ```
 Business/
-  Shared/      Actor, AppException, RoomLock, HotelClock, BookingRules
+  Shared/      Actor, AppException, RoomLock, HotelClock, BookingRules; Emails/ (outbox row and email texts, used by Bookings and Payments)
   Accounts/    AccountService (IAccountService)
   Catalog/     GetSearchOptions (E4); HotelAdminService; CatalogAdminService
   Rooms/       SearchRooms (E5); GetRoom (E6); RoomAdminService
   Images/      ImageStore (IImageStore)
   Bookings/    GetQuote (E7); CreateBooking (E9) with its helper CheckoutSession (outcome table of 6.3);
                ListMyBookings (E10); GetMyBooking (result of E14); GetBooking (E11, and the result of E12 and E13);
-               CancelBooking (E14 and admin); CheckInBooking; CheckOutBooking; RetryRefund; BookingAdminService; email texts
+               CancelBooking (E14 and admin); CheckInBooking; CheckOutBooking; RetryRefund; BookingAdminService
   Payments/    IPaymentGateway; ProcessSession; CheckPayment (E12); AbandonCheckout (E13); SettleHold; ProcessRefund
   Reviews/     ListRoomReviews (E8); AddReview (E15); ReviewAdminService
   Dashboard/   DashboardService
