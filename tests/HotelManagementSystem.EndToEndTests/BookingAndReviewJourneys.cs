@@ -111,7 +111,7 @@ public sealed class BookingAndReviewJourneys(BrowserFixture browser) : BrowserTe
             {"bookingId":900002,"reference":"HMS-900002","status":"checkedOut","refundState":"none","paymentReceived":true,
              "holdExpiresAt":null,"paymentUrl":null,"roomId":1,"roomName":"E2E Finished","hotelName":"E2E Hotel",
              "checkIn":"2026-06-01","checkOut":"2026-06-03","guests":1,"nights":2,"nightlyRate":100,"subtotal":200,
-             "taxPercent":10,"tax":20,"total":220,"currency":"USD"}
+             "taxPercent":10,"tax":20,"total":220,"currency":"USD","canReview":true}
             """);
         await SignInGuestAsync(page);
         await page.GotoAsync("/bookings/900002/review");
@@ -131,6 +131,59 @@ public sealed class BookingAndReviewJourneys(BrowserFixture browser) : BrowserTe
         await page.Keyboard.PressAsync("Enter");
         await Expect(page.GetByLabel("Your review")).ToBeFocusedAsync();
         Assert.Equal(0, posts);
+    }
+
+    [Fact]
+    public async Task RV_a_reviewed_stay_is_refused_before_the_form()
+    {
+        var page = await GuestPageAsync();
+        await StubAsync(page, "**/api/bookings/900003", """
+            {"bookingId":900003,"reference":"HMS-900003","status":"checkedOut","refundState":"none","paymentReceived":true,
+             "holdExpiresAt":null,"paymentUrl":null,"roomId":1,"roomName":"E2E Finished","hotelName":"E2E Hotel",
+             "checkIn":"2026-06-01","checkOut":"2026-06-03","guests":1,"nights":2,"nightlyRate":100,"subtotal":200,
+             "taxPercent":10,"tax":20,"total":220,"currency":"USD","canReview":false,"reviewStars":4}
+            """);
+        await SignInGuestAsync(page);
+
+        await page.GotoAsync("/bookings/900003/review");
+
+        await Expect(page.GetByText("You've already reviewed this stay.")).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Post review" })).ToHaveCountAsync(0);
+    }
+
+    [Theory]
+    [InlineData("?code=forged&state=forged")]
+    [InlineData("")]
+    public async Task UX_03_a_sign_in_return_that_belongs_to_nothing_says_so_and_offers_a_way_out(string query)
+    {
+        var page = await GuestPageAsync();
+
+        await page.GotoAsync("/authentication/login-callback" + query);
+
+        await Expect(Heading(page, "Sign-in didn't finish")).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await Expect(page.GetByText("Try again").First).ToBeVisibleAsync();
+        await Expect(page.GetByText("Go home").First).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task ID_01_back_on_the_provider_page_returns_to_the_page_the_guest_left()
+    {
+        var page = await GuestPageAsync();
+        await page.GotoAsync("/rooms/1/reviews");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Sign in", Exact = true })
+            .Or(page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true })).First.ClickAsync();
+        var chooser = page.GetByRole(AriaRole.Link, new() { Name = "Continue with Keycloak" });
+        var password = page.Locator("input[name=username]");
+        await Expect(chooser.Or(password).First).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        if (await chooser.IsVisibleAsync()) await chooser.ClickAsync();
+        await Expect(password).ToBeVisibleAsync(new() { Timeout = 20_000 });
+
+        await page.GoBackAsync();
+
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await Expect(password).ToHaveCountAsync(0);
+        Assert.StartsWith(new Uri(page.Url).GetLeftPart(UriPartial.Authority), page.Url);
+        Assert.DoesNotContain("/realms/", page.Url);
     }
 
     [Fact]

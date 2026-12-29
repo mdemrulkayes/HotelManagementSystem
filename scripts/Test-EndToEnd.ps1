@@ -10,7 +10,9 @@ param(
     # Downloads the Playwright browser the tests use. Needed once per Playwright version.
     [switch]$InstallBrowsers,
     # Also installs the browser's system packages (Linux, CI).
-    [switch]$WithDependencies
+    [switch]$WithDependencies,
+    # Runs only the test methods whose full name matches, for example "*BookingAndReviewJourneys*".
+    [string]$Method
 )
 
 $ErrorActionPreference = "Stop"
@@ -50,7 +52,8 @@ foreach ($name in $settings.Keys) {
     [Environment]::SetEnvironmentVariable($name, $settings[$name])
 }
 try {
-    dotnet test --project $project --no-build -c Release
+    $filter = if ($Method) { @("--filter-method", $Method) } else { @() }
+    dotnet test --project $project --no-build -c Release @filter
     $result = $LASTEXITCODE
 }
 finally {
