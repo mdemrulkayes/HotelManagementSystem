@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Business.Emails;
 using Business.Shared;
 using Common.Contracts.Accounts;
 using DataAccess.Data;
@@ -37,11 +38,7 @@ public sealed class CancelBooking(IDbContextFactory<CoreDbContext> contexts, Tim
         logger.LogInformation("Booking {BookingId} cancelled under the {Rule} rule", bookingId, rule);
     }
 
-    /// <summary>
-    /// EMAIL (EM-01): the cancellation message (kind 2, refund wording when <c>RefundState</c> is Pending) must be added
-    /// here, to <paramref name="db"/>, so it commits with the cancellation. Not written yet: the table arrives with task 5.1.
-    /// </summary>
-    private static void WriteCancellationEmail(CoreDbContext db, Booking booking, DateTime nowUtc)
-    {
-    }
+    /// <summary>The cancellation message (kind 2), committed with the cancellation. The refund wording is chosen when it is sent.</summary>
+    private static void WriteCancellationEmail(CoreDbContext db, Booking booking, DateTime nowUtc) =>
+        EmailOutbox.Queue(db, booking, EmailKind.Cancellation, nowUtc);
 }

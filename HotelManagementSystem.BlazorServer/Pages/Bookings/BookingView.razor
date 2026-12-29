@@ -130,6 +130,8 @@ else
             <dt>Payment reference</dt><dd>@(_detail.PaymentReference ?? "No payment received")</dd>
             <dt>Refund</dt><dd>@BookingText.Refund(b.RefundState)</dd>
             <dt>Refund reference</dt><dd>@(_detail.RefundReference ?? "None")</dd>
+            <dt>Confirmation email</dt><dd>@BookingText.Email(_detail.ConfirmationEmail)</dd>
+            <dt>Cancellation email</dt><dd>@BookingText.Email(_detail.CancellationEmail)</dd>
             @if (_detail.RefundFailureReason is not null)
             {
                 <dt>Refund failure</dt><dd>@_detail.RefundFailureReason</dd>

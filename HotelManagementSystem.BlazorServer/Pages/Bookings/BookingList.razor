@@ -54,6 +54,10 @@
         <input type="checkbox" id="filter-review" checked="@_needsReview" @onchange="OnReviewAsync" />
         <span>Needs review only</span>
     </label>
+    <label class="check">
+        <input type="checkbox" id="filter-email" checked="@_emailFailed" @onchange="OnEmailAsync" />
+        <span>Email failed only</span>
+    </label>
     <p role="status" class="result-count">@Count</p>
 </form>
 
@@ -140,13 +144,17 @@ else
     private int? _hotelId;
     private BookingStatus? _status;
     private bool _needsReview;
+    private bool _emailFailed;
+
+    /// <summary>The dashboard links here with <c>?emailFailed=true</c>.</summary>
+    [SupplyParameterFromQuery(Name = "emailFailed")] public bool? EmailFailed { get; set; }
     private int _page = 1;
     private bool _hotelsFailed;
     private string? _success;
     private string? _referenceId;
     private string? _loadMessage;
 
-    private bool Filtered => _hotelId is not null || _status is not null || _needsReview;
+    private bool Filtered => _hotelId is not null || _status is not null || _needsReview || _emailFailed;
     private string Count => _result is null ? "" : _result.TotalCount == 1 ? "1 booking" : $"{_result.TotalCount} bookings";
 
     protected override async Task OnInitializedAsync()
@@ -155,6 +163,7 @@ else
         if (await AdminAccess.ActorAsync(State) is null) return;
 
         _success = Notices.Take();
+        _emailFailed = EmailFailed == true;
         var (hotels, options) = await AdminCalls.QueryAsync(State, Logger, "loading the hotel filter",
             a => Hotels.ListOptionsAsync(a, _leaving.Token), _leaving.Token);
         if (options.Ok) _hotels = hotels!; else _hotelsFailed = true;
@@ -165,7 +174,7 @@ else
     {
         _referenceId = _loadMessage = null;
         _result = null;
-        var query = new BookingListQuery(_hotelId, _status, _needsReview, false, _page);
+        var query = new BookingListQuery(_hotelId, _status, _needsReview, _emailFailed, _page);
         var (page, outcome) = await AdminCalls.QueryAsync(State, Logger, "loading the bookings",
             a => Bookings.ListAsync(a, query, _leaving.Token), _leaving.Token);
         if (outcome.Ok)
@@ -204,8 +213,15 @@ else
         return RefilterAsync();
     }
 
+    private Task OnEmailAsync(ChangeEventArgs e)
+    {
+        _emailFailed = e.Value is true;
+        return RefilterAsync();
+    }
+
     private Task ClearAsync()
     {
+        _emailFailed = false;
         _hotelId = null;
         _status = null;
         _needsReview = false;
