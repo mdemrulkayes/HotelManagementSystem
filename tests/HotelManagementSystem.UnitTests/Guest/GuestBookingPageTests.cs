@@ -306,6 +306,7 @@ public class GuestBookingPageTests : GuestContext
         Api.On("POST /api/bookings/7/abandon", HttpStatusCode.OK, Booking(BookingStatus.Expired, live: false));
 
         page.FindAll(".page-actions button").First(b => b.TextContent.Trim() == "Release this room").Click();
+        page.WaitForElement("dialog h2");
         var dialog = page.Find("dialog");
         Assert.Equal("Release this room?", dialog.QuerySelector("h2")!.TextContent);
         Assert.True(dialog.QuerySelector("button[autofocus]")!.TextContent == "Keep holding");
@@ -331,7 +332,7 @@ public class GuestBookingPageTests : GuestContext
         Api.Fail("POST /api/bookings/7/abandon");
         page.FindAll(".page-actions button").First(b => b.TextContent.Trim() == "Release this room").Click();
 
-        page.Find("dialog .dialog-actions button:last-child").Click();
+        page.WaitForElement("dialog .dialog-actions button:last-child").Click();
 
         page.WaitForAssertion(() => Assert.Contains(ApiClient.UnreachableText, page.Find("dialog .banner").TextContent));
         Assert.Equal("We haven't received your payment yet", Heading(page));
