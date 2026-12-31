@@ -1,7 +1,13 @@
-﻿@page "/unauthorize"
+@page "/unauthorize"
+@layout AuthenticationLayout
 
-<div class="row">
-    <div class="col-md-12">
-        <p class="text-danger">You are not authorize to access this page</p>
-    </div>
-</div>
+<AuthorizeView>
+    <Authorized>
+        <AccessDenied />
+    </Authorized>
+    <NotAuthorized>
+        <PageTitle>Access denied - Hotel Admin</PageTitle>
+        <PageHeader Title="Access denied" />
+        <p><a href="login">Sign in</a></p>
+    </NotAuthorized>
+</AuthorizeView>

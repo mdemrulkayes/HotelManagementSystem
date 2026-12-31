@@ -1,0 +1,80 @@
+@using System.Linq.Expressions
+@implements IDisposable
+
+<div class="field">
+    <label class="field-label" for="@_id">
+        @Label
+        @if (Optional)
+        {
+            <span class="field-optional">(optional)</span>
+        }
+    </label>
+    @if (!string.IsNullOrEmpty(Hint))
+    {
+        <p class="field-hint" id="@($"{_id}-hint")">@Hint</p>
+    }
+    @ChildContent(new FieldContext(_id, Attributes()))
+    @if (ErrorText is { } error)
+    {
+        <p class="field-error" id="@($"{_id}-error")"><Icon Name="IconName.Warning" Size="16" /><span>@error</span></p>
+    }
+</div>
+
+@code {
+    private string _id = "";
+    private EditContext? _subscribed;
+    private FieldIdentifier? _identifier;
+
+    [CascadingParameter] private EditContext? EditContext { get; set; }
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment<FieldContext> ChildContent { get; set; } = default!;
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public bool Optional { get; set; }
+    /// <summary>An error from outside the edit form, for example from the server. Wins over validation.</summary>
+    [Parameter] public string? Error { get; set; }
+    /// <summary>The bound property, to show its validation message: <c>For="() => Model.Email"</c>.</summary>
+    [Parameter] public Expression<Func<object?>>? For { get; set; }
+
+    private string? ErrorText => !string.IsNullOrEmpty(Error)
+        ? Error
+        : _identifier is { } identifier ? EditContext?.GetValidationMessages(identifier).FirstOrDefault() : null;
+
+    protected override void OnParametersSet()
+    {
+        _id = Id ?? (_id.Length > 0 ? _id : $"field-{Guid.NewGuid():N}");
+        _identifier = For is null ? null : FieldIdentifier.Create(For);
+
+        if (!ReferenceEquals(EditContext, _subscribed))
+        {
+            Unsubscribe();
+            _subscribed = EditContext;
+            if (_subscribed is not null) _subscribed.OnValidationStateChanged += OnValidationStateChanged;
+        }
+    }
+
+    private Dictionary<string, object> Attributes()
+    {
+        var attributes = new Dictionary<string, object> { ["id"] = _id };
+        var describedBy = new List<string>(2);
+        if (!string.IsNullOrEmpty(Hint)) describedBy.Add($"{_id}-hint");
+        if (ErrorText is not null)
+        {
+            describedBy.Add($"{_id}-error");
+            attributes["aria-invalid"] = "true";
+        }
+        if (describedBy.Count > 0) attributes["aria-describedby"] = string.Join(' ', describedBy);
+        return attributes;
+    }
+
+    private void OnValidationStateChanged(object? sender, ValidationStateChangedEventArgs args) => StateHasChanged();
+
+    private void Unsubscribe()
+    {
+        if (_subscribed is not null) _subscribed.OnValidationStateChanged -= OnValidationStateChanged;
+        _subscribed = null;
+    }
+
+    public void Dispose() => Unsubscribe();
+}

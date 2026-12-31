@@ -1,0 +1,98 @@
+@page "/rooms/{Id:int}/reviews"
+@inject IReviewService ReviewService
+@inject NavigationManager Navigation
+@using System.Globalization
+@using System.Net
+@using Common.Contracts.Reviews
+
+<PageTitle>@Heading - Hotel Reservations</PageTitle>
+
+<p><a class="back-link" href="rooms"><Icon Name="IconName.ChevronLeft" Size="16" />Back to rooms</a></p>
+
+<div class="narrow review-column" aria-busy="@(_loading ? "true" : null)">
+    <h1>@Heading</h1>
+
+    @if (_error is { Status: HttpStatusCode.NotFound })
+    {
+        <EmptyState Title="This room isn't available.">
+            <a class="btn btn-primary" href="rooms">See other rooms</a>
+        </EmptyState>
+    }
+    else if (_error is not null)
+    {
+        <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" OnRetry="LoadAsync" />
+    }
+    else if (_result is null)
+    {
+        <LoadingState What="reviews" OnRetry="LoadAsync" />
+    }
+    else if (_result.ReviewCount == 0 || _result.AverageRating is not { } average)
+    {
+        <EmptyState Title="No reviews yet." />
+    }
+    else
+    {
+        <StarRating Value="average" Text="@Display.Rating(average, _result.ReviewCount)" />
+        @if (_result.Reviews.Items.Count == 0)
+        {
+            <EmptyState Title="There are no reviews on this page.">
+                <a class="btn btn-primary" href="@($"rooms/{Id}/reviews")">Show the first page</a>
+            </EmptyState>
+        }
+        else
+        {
+            <ReviewList Items="_result.Reviews.Items" />
+            <Pagination Page="_result.Reviews.Page" PageSize="_result.Reviews.PageSize" TotalCount="_result.Reviews.TotalCount"
+                        Label="Review pages" OnPageChanged="GoToPage" />
+        }
+    }
+</div>
+
+@code {
+    private RoomReviews? _result;
+    private ApiException? _error;
+    private string? _roomName;
+    private bool _loading;
+    private (int Id, int Page)? _loaded;
+    private int _generation;
+
+    [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public string? PageText { get; set; }
+
+    private int PageNumber => int.TryParse(PageText, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= 1 ? n : 1;
+
+    private string Heading => _roomName is null ? "Reviews" : $"Reviews of {_roomName}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (Id, PageNumber)) return;
+        if (_loaded?.Id != Id) _roomName = null;
+        _loaded = (Id, PageNumber);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var generation = ++_generation;
+        _loading = true;
+        _error = null;
+        _result = null;
+        try
+        {
+            var result = await ReviewService.List(Id, PageNumber);
+            if (generation != _generation) return;
+            _result = result;
+            _roomName = result.RoomName;
+        }
+        catch (ApiException e)
+        {
+            if (generation != _generation) return;
+            _error = e;
+        }
+
+        _loading = false;
+    }
+
+    private void GoToPage(int page) =>
+        Navigation.NavigateTo(page > 1 ? $"rooms/{Id}/reviews?page={page}" : $"rooms/{Id}/reviews");
+}

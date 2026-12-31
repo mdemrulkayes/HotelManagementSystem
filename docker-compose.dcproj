@@ -5,15 +5,14 @@
     <DockerTargetOS>Linux</DockerTargetOS>
     <DockerPublishLocally>False</DockerPublishLocally>
     <ProjectGuid>bb4bb9a2-11dc-43ea-a199-f98b6e5d91c7</ProjectGuid>
+    <DockerComposeProjectName>hms</DockerComposeProjectName>
     <DockerLaunchAction>LaunchBrowser</DockerLaunchAction>
-    <DockerServiceUrl>{Scheme}://localhost:{ServicePort}</DockerServiceUrl>
-    <DockerServiceName>hotelmanagementsystem.api</DockerServiceName>
+    <DockerServiceUrl>http://localhost:5103</DockerServiceUrl>
+    <DockerServiceName>hms-guest</DockerServiceName>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="docker-compose.override.yml">
-      <DependentUpon>docker-compose.yml</DependentUpon>
-    </None>
-    <None Include="docker-compose.yml" />
     <None Include=".dockerignore" />
+    <None Include=".env.example" />
+    <None Include="docker-compose.yml" />
   </ItemGroup>
 </Project>

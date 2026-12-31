@@ -1,0 +1,49 @@
+<div class="gallery" @onkeydown="OnKeyDown">
+    <RoomImage Src="@Current" RoomName="@RoomName" Shape="ImageShape.Detail" Alt="@AltFor(_index)" />
+    @if (Images.Count > 1)
+    {
+        <div class="gallery-controls">
+            <button type="button" class="btn-icon" aria-label="Previous photo" @onclick="() => Move(-1)"><Icon Name="IconName.ChevronLeft" /></button>
+            <span aria-live="polite">@(_index + 1) of @Images.Count</span>
+            <button type="button" class="btn-icon" aria-label="Next photo" @onclick="() => Move(1)"><Icon Name="IconName.ChevronRight" /></button>
+        </div>
+        <ul class="gallery-thumbs">
+            @for (var i = 0; i < Images.Count; i++)
+            {
+                var number = i;
+                <li>
+                    <button type="button" aria-label="@($"Show photo {number + 1} of {Images.Count}")"
+                            aria-current="@(number == _index ? "true" : null)" @onclick="() => _index = number">
+                        <img src="@Images[number]" alt="" loading="lazy" />
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private int _index;
+
+    [Parameter, EditorRequired] public IReadOnlyList<string> Images { get; set; } = [];
+    [Parameter, EditorRequired] public string RoomName { get; set; } = "";
+
+    private string? Current => Images.Count == 0 ? null : Images[_index];
+
+    protected override void OnParametersSet()
+    {
+        if (_index >= Images.Count) _index = 0;
+    }
+
+    private string AltFor(int index) =>
+        Images.Count > 1 ? $"{RoomName}, photo {index + 1} of {Images.Count}" : RoomName;
+
+    private void Move(int step) => _index = (_index + step + Images.Count) % Images.Count;
+
+    private void OnKeyDown(KeyboardEventArgs args)
+    {
+        if (Images.Count < 2) return;
+        if (args.Key == "ArrowLeft") Move(-1);
+        else if (args.Key == "ArrowRight") Move(1);
+    }
+}

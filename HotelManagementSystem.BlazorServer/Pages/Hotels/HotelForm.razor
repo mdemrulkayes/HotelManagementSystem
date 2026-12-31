@@ -1,0 +1,233 @@
+@page "/hotels/create"
+@page "/hotels/edit/{Id:int}"
+@attribute [Authorize(Roles = AdminAccess.AdminOnly)]
+@implements IDisposable
+@using System.Threading
+@using Business.Catalog
+@using Business.Shared
+@using Common.Contracts.Shared
+@using Microsoft.Extensions.Logging
+@inject IHotelAdminService Hotels
+@inject AuthenticationStateProvider State
+@inject NavigationManager Navigation
+@inject Notices Notices
+@inject Focus Focus
+@inject ILogger<HotelForm> Logger
+
+<PageTitle>@Heading - Hotel Admin</PageTitle>
+<PageHeader Title="@Heading" />
+
+@if (_loaded || _notFound || _loadMessage is not null)
+{
+    <p><a href="hotels">Back to hotels</a></p>
+}
+
+@if (_notFound)
+{
+    <EmptyState Title="This hotel can't be edited" Text="It does not exist.">
+        <a class="btn btn-secondary" href="hotels">Back to hotels</a>
+    </EmptyState>
+}
+else if (_loadMessage is not null)
+{
+    <ErrorState Message="@_loadMessage" ReferenceId="@_loadReference" OnRetry="LoadAsync" />
+}
+else if (!_loaded)
+{
+    <LoadingState What="the hotel" />
+}
+else
+{
+    <form class="form panel hotel-form" @onsubmit="SubmitAsync" novalidate>
+        <ErrorSummary Title="The hotel was not saved. Fix these and save again." Items="Problems" />
+        @if (_conflict)
+        {
+            <Banner Tone="Tone.Warning" Title="This hotel changed while you were editing" Text="Reload to see the latest version. Your changes weren't saved.">
+                <Action><Button Variant="ButtonVariant.Secondary" Label="Reload hotel" OnClick="_ => LoadAsync()" /></Action>
+            </Banner>
+        }
+        else if (_error is not null)
+        {
+            <Banner Tone="Tone.Danger" Text="@_error" ReferenceId="@_reference" />
+        }
+
+        <Field Id="hotel-name" Label="Name" Error="@Err("name")" Context="field">
+            <input type="text" @bind="_name" @attributes="field.Attributes" autocomplete="off" />
+        </Field>
+        <Field Id="hotel-address" Label="Address" Error="@Err("address")" Context="field">
+            <input type="text" @bind="_address" @attributes="field.Attributes" autocomplete="off" />
+        </Field>
+        <Field Id="hotel-zone" Label="Time zone" Error="@Err("timeZone")" Context="field">
+            <select @bind="_timeZone" @attributes="field.Attributes">
+                <option value="">Choose a time zone</option>
+                @foreach (var zone in _zones)
+                {
+                    <option value="@zone.Id">@zone.Label</option>
+                }
+            </select>
+        </Field>
+        <Field Id="hotel-tax" Label="Tax %" Hint="0 to 100. Changes affect new bookings only." Error="@Err("taxPercent")" Context="field">
+            <input type="number" min="0" max="100" step="0.01" inputmode="decimal" @bind="_tax" @attributes="field.Attributes" />
+        </Field>
+        <Field Id="hotel-window" Label="Cancellation window (days)"
+               Hint="0 to 365 days before check-in. Changes affect new bookings only." Error="@Err("cancellationWindowDays")" Context="field">
+            <input type="number" min="0" max="365" step="1" inputmode="numeric" @bind="_window" @attributes="field.Attributes" />
+        </Field>
+        <label class="check">
+            <input type="checkbox" id="hotel-active" @bind="_active" />
+            <span>Active. Guests can see its rooms.</span>
+        </label>
+
+        <div class="form-actions">
+            <Button Type="submit" Label="Save hotel" Busy="_saving" BusyLabel="Saving..." Disabled="_conflict" />
+            <a class="btn btn-secondary" href="hotels">Cancel</a>
+        </div>
+    </form>
+}
+
+<Dialog Open="_confirmOpen" Title="@($"Deactivate {_name.Trim()}?")" ConfirmLabel="Deactivate hotel" CancelLabel="Keep hotel active"
+        Danger Busy="_saving" BusyLabel="Saving..." OnConfirm="SaveAsync" OnCancel="() => _confirmOpen = false">
+    <p>Guests won't see its rooms. Bookings stay.</p>
+</Dialog>
+
+@code {
+    private static readonly (string Key, string Field)[] FieldIds =
+    [
+        ("name", "hotel-name"), ("address", "hotel-address"), ("timeZone", "hotel-zone"),
+        ("taxPercent", "hotel-tax"), ("cancellationWindowDays", "hotel-window"),
+    ];
+
+    private readonly CancellationTokenSource _leaving = new();
+    private IReadOnlyList<TimeZoneOption> _zones = [];
+    private Dictionary<string, string> _errors = [];
+    private string _name = "";
+    private string _address = "";
+    private string _timeZone = "";
+    private string _version = "";
+    private string? _storedName;
+    private decimal? _tax = 0;
+    private int? _window = 2;
+    private bool _active = true;
+    private bool _wasActive;
+    private bool _loaded;
+    private bool _notFound;
+    private bool _saving;
+    private bool _conflict;
+    private bool _confirmOpen;
+    private bool _focusSummary;
+    private string? _error;
+    private string? _reference;
+    private string? _loadMessage;
+    private string? _loadReference;
+
+    [Parameter] public int? Id { get; set; }
+
+    private bool IsNew => Id is null;
+    private string Heading => IsNew ? "New hotel" : _storedName is null ? "Edit hotel" : $"Edit {_storedName}";
+    private string? Err(string field) => _errors.TryGetValue(field, out var message) ? message : null;
+
+    private IReadOnlyList<FieldProblem> Problems => _errors
+        .Select(e => new FieldProblem(FieldIds.FirstOrDefault(f => f.Key == e.Key).Field ?? "hotel-name", e.Value))
+        .OrderBy(p => Array.FindIndex(FieldIds, f => f.Field == p.FieldId))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The route already refuses others; this keeps the data unread if the page is ever rendered elsewhere.
+        if (await AdminAccess.ActorAsync(State) is null) return;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loaded = _notFound = _conflict = false;
+        _loadMessage = _loadReference = _error = _reference = null;
+        _errors = [];
+        var result = await AdminCalls.RunAsync(State, Logger, "loading a hotel", async a =>
+        {
+            _zones = Hotels.TimeZones();
+            if (Id is not { } id) return;
+
+            var hotel = await Hotels.GetAsync(a, id, _leaving.Token);
+            _storedName = hotel.Name;
+            _name = hotel.Name;
+            _address = hotel.Address;
+            _timeZone = hotel.TimeZone;
+            _tax = hotel.TaxPercent;
+            _window = hotel.CancellationWindowDays;
+            _active = _wasActive = hotel.IsActive;
+            _version = hotel.Version;
+        }, _leaving.Token);
+
+        if (result.Refusal?.Code == ErrorCodes.NotFound)
+            _notFound = true;
+        else if (!result.Ok)
+        {
+            _loadMessage = result.Message;
+            _loadReference = result.ReferenceId;
+        }
+        else
+            _loaded = true;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_saving || _conflict) return;
+        // Taking a hotel off the guest site is the one change that asks first.
+        if (!IsNew && _wasActive && !_active)
+        {
+            _confirmOpen = true;
+            return;
+        }
+        await SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving) return;
+        _saving = true;
+        _error = _reference = null;
+        _errors = [];
+
+        var input = new HotelInput(_name, _address, _timeZone, _tax ?? -1, _window ?? -1, _active);
+        var result = await AdminCalls.RunAsync(State, Logger, "saving a hotel",
+            a => Hotels.SaveAsync(a, Id, input, IsNew ? null : _version, _leaving.Token), _leaving.Token);
+        _saving = false;
+        _confirmOpen = false;
+
+        if (result.Ok)
+        {
+            Notices.Success($"{_name.Trim()} was saved.");
+            Navigation.NavigateTo("hotels");
+        }
+        else if (result.Refusal is { Code: ErrorCodes.ValidationFailed } refusal)
+        {
+            _errors = refusal.Errors?.ToDictionary(e => e.Key, e => e.Value[0])
+                ?? new Dictionary<string, string> { ["name"] = refusal.Message };
+            _focusSummary = true;
+        }
+        else if (result.Refusal is { Code: ErrorCodes.NotAllowed } changed
+            && changed.Message.Contains("changed since you opened it", StringComparison.Ordinal))
+        {
+            _conflict = true;
+        }
+        else
+        {
+            _error = result.Message;
+            _reference = result.ReferenceId;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusSummary) return;
+        _focusSummary = false;
+        await Focus.ByIdAsync(ErrorSummary.Id);
+    }
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

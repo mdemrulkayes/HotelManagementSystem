@@ -1,0 +1,21 @@
+<div class="page-header">
+    <div>
+        <h1 id="@HeadingId" tabindex="@(HeadingId is null ? null : "-1")">@Title</h1>
+        @if (!string.IsNullOrEmpty(Lede))
+        {
+            <p class="page-lede">@Lede</p>
+        }
+    </div>
+    @if (Actions is not null)
+    {
+        <div class="page-actions">@Actions</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>Set it where focus must be moved back to the heading by script.</summary>
+    [Parameter] public string? HeadingId { get; set; }
+    [Parameter] public string? Lede { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

@@ -1,0 +1,26 @@
+<div class="@($"arch arch-{Shape.ToString().ToLowerInvariant()}")">
+    @if (string.IsNullOrWhiteSpace(Src) || _failed == Src)
+    {
+        <div class="no-photo" role="img" aria-label="@($"No photo of {RoomName} yet")">
+            <svg viewBox="0 0 60 80" aria-hidden="true" focusable="false">
+                <path d="M8 80V30a22 22 0 0 1 44 0v50" fill="none" stroke="var(--border-control)" stroke-width="2" />
+                <circle cx="43" cy="52" r="3" fill="var(--brass)" />
+            </svg>
+            <span aria-hidden="true">@RoomName</span>
+        </div>
+    }
+    else
+    {
+        <img src="@Src" alt="@(Alt ?? RoomName)" loading="lazy" @onerror="() => _failed = Src" />
+    }
+</div>
+
+@code {
+    private string? _failed;
+
+    [Parameter] public string? Src { get; set; }
+    [Parameter, EditorRequired] public string RoomName { get; set; } = "";
+    /// <summary>Defaults to the room name. Pass "" where the name is already beside the image.</summary>
+    [Parameter] public string? Alt { get; set; }
+    [Parameter] public ImageShape Shape { get; set; } = ImageShape.Card;
+}

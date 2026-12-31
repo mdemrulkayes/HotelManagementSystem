@@ -1,0 +1,60 @@
+@using Common.Contracts.Catalog
+
+<form class="stay-search" role="search" aria-label="Find a room" novalidate @onsubmit="SubmitAsync">
+    <Field Label="Hotel" Id="stay-hotel" Optional="true">
+        <select @attributes="context.Attributes" disabled="@(Options is null && !OptionsFailed)"
+                @onchange="e => Stay.HotelId = int.TryParse(e.Value?.ToString(), out var id) ? id : null">
+            @if (Options is null && !OptionsFailed)
+            {
+                <option value="">Loading hotels</option>
+            }
+            else
+            {
+                <option value="" selected="@(Stay.HotelId is null)">Any</option>
+                @foreach (var hotel in Options?.Hotels ?? [])
+                {
+                    <option value="@hotel.Id" selected="@(Stay.HotelId == hotel.Id)">@hotel.Name</option>
+                }
+            }
+        </select>
+    </Field>
+    <DateRange CheckIn="Stay.CheckIn" CheckOut="Stay.CheckOut" Min="Min" HideLegend="true"
+               CheckInChanged="d => Stay.CheckIn = d" CheckOutChanged="d => Stay.CheckOut = d"
+               CheckInError="@ErrorFor("checkIn")" CheckOutError="@ErrorFor("checkOut")" />
+    <Field Label="Guests" Id="stay-guests" Error="@ErrorFor("guests")">
+        <input @attributes="context.Attributes" type="number" min="1" step="1" inputmode="numeric" required
+               value="@Stay.Guests" @oninput="e => Stay.Guests = e.Value?.ToString()" />
+    </Field>
+    <Button Type="submit" Label="@SubmitLabel" Busy="Busy" BusyLabel="Searching..." />
+</form>
+
+@code {
+    private IReadOnlyDictionary<string, string> _errors = new Dictionary<string, string>();
+
+    [Parameter, EditorRequired] public StayForm Stay { get; set; } = default!;
+    /// <summary>Null while loading or when they could not be loaded (see <see cref="OptionsFailed"/>).</summary>
+    [Parameter] public SearchOptions? Options { get; set; }
+    [Parameter] public bool OptionsFailed { get; set; }
+    [Parameter] public string SubmitLabel { get; set; } = "Search rooms";
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>What the server said about the fields of the last search.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string[]>? ServerErrors { get; set; }
+    [Parameter] public EventCallback OnSearch { get; set; }
+
+    /// <summary>A hotel's own today when a hotel is chosen; without one the server decides what is too early.</summary>
+    private DateOnly? Min => Stay.HotelId is { } id ? Options?.Hotels.FirstOrDefault(h => h.Id == id)?.HotelToday : null;
+
+    private string? ErrorFor(string field) =>
+        _errors.GetValueOrDefault(field) ?? (ServerErrors?.GetValueOrDefault(field) is { Length: > 0 } messages ? messages[0] : null);
+
+    private async Task SubmitAsync()
+    {
+        if (Busy) return;
+
+        // Without a hotel the earliest today of all hotels; unknown when they did not load: then the server decides.
+        _errors = Stay.Validate(Min ?? Options?.Hotels.Select(h => (DateOnly?)h.HotelToday).Min());
+        if (_errors.Count > 0) return;
+
+        await OnSearch.InvokeAsync();
+    }
+}

@@ -1,120 +1,359 @@
-﻿@page "/hotel/rooms"
-@inherits IndexBase
+@page "/rooms"
+@page "/hotel/rooms"
+@inject ICatalogService Catalog
+@inject GuestAccount Account
+@inject NavigationManager Navigation
+@using System.Globalization
+@using System.Net
+@using RoomSearch = Common.Contracts.Rooms.RoomSearch
+@using RoomSearchResult = Common.Contracts.Rooms.RoomSearchResult
 
-<EditForm Model="HomeModel" OnValidSubmit="SaveBookingInfo">
-<div class="row mt-4">
+<PageTitle>Rooms - Hotel Reservations</PageTitle>
 
-    @*<div class="form-group">*@
-    <DataAnnotationsValidator />
-    @*</div>*@
-    <div class="col-md-5">
-        <div class="form-group">
-            <label>Check IN Date</label>
-            <InputDate @bind-Value="HomeModel.StartDate" @bind-Value:format="dd/MM/yyyy" class="form-control"></InputDate>
-        </div>
+<PageHeader Title="Rooms" />
+
+<div class="panel">
+    <StaySearch Stay="_draft" Options="_options" OptionsFailed="_optionsFailed" SubmitLabel="Search rooms"
+                ServerErrors="_error?.FieldErrors" OnSearch="UpdateStayAsync" />
+</div>
+
+<div class="results-layout">
+    <div class="results-filters">
+        <FilterPanel StayInSearchBar="true" Options="_options" OptionsFailed="_optionsFailed" Values="_filters" OnApply="ApplyFiltersAsync"
+                     OnClear="ClearFiltersAsync" />
     </div>
-    <div class="col-md-5">
-        <div class="form-group">
-            <label>Check Out Date</label>
-            <InputDate @bind-Value="HomeModel.EndDate" @bind-Value:format="dd/MM/yyyy" class="form-control"></InputDate>
-        </div>
-    </div>
-        
-    <div class="col-md-2">
-        <div class="form-group" style="margin-top: 1.9rem !important;">
-            @if (IsProcessingStart)
+
+    <div class="results" aria-busy="@(_loading ? "true" : null)">
+        @if (_problems.Count > 0)
+        {
+            <Banner Tone="Tone.Danger" Title="Check your search">
+                <ul>
+                    @foreach (var problem in _problems)
+                    {
+                        <li>@problem</li>
+                    }
+                </ul>
+            </Banner>
+        }
+        else if (_error is not null)
+        {
+            <ErrorState Title="@(_error.Status == HttpStatusCode.BadRequest ? "Check your search" : null)"
+                        Message="@_error.Message" ReferenceId="@(_error.Status == HttpStatusCode.BadRequest ? null : _error.ReferenceId)"
+                        OnRetry="@(_error.Status == HttpStatusCode.BadRequest ? default : EventCallback.Factory.Create(this, SearchAsync))" />
+        }
+        else if (_result is null)
+        {
+            <LoadingState What="rooms" OnRetry="SearchAsync">
+                @for (var i = 0; i < 3; i++)
+                {
+                    <div class="room-row">
+                        <div class="skeleton arch arch-card"></div>
+                        <div>
+                            <div class="skeleton skeleton-title"></div>
+                            <div class="skeleton skeleton-line"></div>
+                            <div class="skeleton skeleton-line"></div>
+                        </div>
+                    </div>
+                }
+            </LoadingState>
+        }
+        else if (!_result.AnyRoomsExist)
+        {
+            <EmptyState Title="There are no rooms to book yet." Text="Please check back soon.">
+                <a class="btn btn-secondary" href="">Go to the home page</a>
+            </EmptyState>
+        }
+        else if (_result.Rooms.Items.Count == 0 && _result.Rooms.TotalCount > 0)
+        {
+            <EmptyState Title="There are no rooms on this page.">
+                <Button Label="Show the first page" OnClick="_ => GoToPageAsync(1)" />
+            </EmptyState>
+        }
+        else if (_result.Rooms.Items.Count == 0)
+        {
+            @if (FilterCount > 0)
             {
-                <button type="button" class="btn btn-primary btn-block"><i class="fa fa-spin fa-spinner"></i> Processing..</button>
+                <EmptyState Title="No rooms match your filters." Text="Try fewer filters. Your dates are kept.">
+                    <Button Label="Clear filters" OnClick="_ => ClearFiltersAsync()" />
+                </EmptyState>
             }
             else
             {
-                <input type="submit" value="Edit" class="btn btn-primary btn-block" />
-            }
-
-        </div>
-    </div>
-
-</div>
-</EditForm>
-<div class="row mt-4">
-    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
-    {
-        <h3 class="text-danger">@ErrorMessage</h3>
-    }
-    else
-    {
-        if (Rooms.Any())
-        {
-            foreach (var room in Rooms)
-            {
-                //var roomImageUrl = room.HotelRoomImages.Count > 0 ? room.HotelRoomImages.FirstOrDefault()?.RoomImageUrl : "";
-                <div class="col-md-4 mb-4">
-                    <div class="card">
-                        @{
-                            int imageIndex = 0;
-                            int innerImageIndex = 0;
-                        }
-                        @*<img class="card-img-top" src="@roomImageUrl" height="200" alt="Card image cap">*@
-                        <div class="card-body">
-                            <div id="carouselExampleIndicators_@room.Id" class="carousel slide mb-4" data-ride="carousel">
-                                <ol class="carousel-indicators">
-                                    @foreach (var image in room.HotelRoomImages)
-                                    {
-                                        if (imageIndex == 0)
-                                        {
-                                            <li data-target="#carouselExampleIndicators_@room.Id" data-slide-to="@imageIndex" class="active"></li>
-                                        }
-                                        else
-                                        {
-                                            <li data-target="#carouselExampleIndicators_@room.Id" data-slide-to="@imageIndex"></li>
-                                        }
-                                        imageIndex++;
-                                    }
-                                </ol>
-                                <div class="carousel-inner">
-                                    @foreach (var image in room.HotelRoomImages)
-                                    {
-                                        if (innerImageIndex == 0)
-                                        {
-                                            <div class="carousel-item active">
-                                                <img class="d-block w-100" height="300" src="@image.RoomImageUrl" alt="First slide">
-                                            </div>
-                                        }
-                                        else
-                                        {
-                                            <div class="carousel-item">
-                                                <img class="d-block w-100" height="300" src="@image.RoomImageUrl" alt="Second slide">
-                                            </div>
-                                        }
-
-                                        innerImageIndex++;
-                                    }
-
-
-                                </div>
-                                <a class="carousel-control-prev" href="#carouselExampleIndicators_@room.Id" role="button" data-slide="prev">
-                                    <span class="carousel-control-prev-icon" aria-hidden="true"></span>
-                                    <span class="sr-only">Previous</span>
-                                </a>
-                                <a class="carousel-control-next" href="#carouselExampleIndicators_@room.Id" role="button" data-slide="next">
-                                    <span class="carousel-control-next-icon" aria-hidden="true"></span>
-                                    <span class="sr-only">Next</span>
-                                </a>
-                            </div>
-                            <h5 class="card-title">@room.Name</h5>
-                            <p class="card-text">@room.Details</p>
-                            <p class="card-text">Days: @room.TotalDays</p>
-                            <p class="card-text">Amount: @room.TotalAmount</p>
-                            <a href="@($"hotel/room-details/{room.Id}")" class="btn btn-primary btn-block">Book</a>
-                        </div>
-                    </div>
-                </div>
+                <EmptyState Title="No rooms are listed for these dates." Text="Try other dates.">
+                    <a class="btn btn-primary" href="@(Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0] + "#check-in")">Change dates</a>
+                </EmptyState>
             }
         }
         else
         {
-            <div class="spinner"></div>
+            <p class="results-count" role="status" tabindex="-1" @ref="_status">@Display.Count(_result.Rooms.TotalCount, "room") listed</p>
+            <ul class="room-list">
+                @foreach (var room in _result.Rooms.Items)
+                {
+                    <li class="room-row" @key="room.RoomId">
+                        <RoomImage Src="@room.ImageUrl" RoomName="@room.Name" Alt="" />
+                        <div class="room-text">
+                            <h2>@room.Name</h2>
+                            <p class="room-facts">@room.HotelName, @room.TypeName, up to @Display.Count(room.Occupancy, "guest")</p>
+                            @if (room.Amenities.Count > 0)
+                            {
+                                <p class="room-amenities">@string.Join(", ", room.Amenities)</p>
+                            }
+                            @if (room.ReviewCount > 0 && room.AverageRating is { } average)
+                            {
+                                <StarRating Value="average" Text="@Display.Rating(average, room.ReviewCount)" />
+                                <p><a href="@($"rooms/{room.RoomId}/reviews")">Read reviews<span class="visually-hidden">: @room.Name</span></a></p>
+                            }
+                            else
+                            {
+                                <p class="room-facts">No reviews</p>
+                            }
+                        </div>
+                        <div class="room-price">
+                            <p class="room-total">@Display.Money(room.Total, room.Currency)</p>
+                            <p>@Display.Count(room.Nights, "night"), incl. tax</p>
+                            <p class="room-rate">@Display.Money(room.NightlyRate, room.Currency) a night</p>
+                            <a class="btn btn-primary" href="@_stay.Link($"rooms/{room.RoomId}", withHotel: true, extra: FilterQuery())">
+                                @(Account.IsSignedIn ? "View room" : "Sign in to view and book")<span class="visually-hidden">: @room.Name</span>
+                            </a>
+                        </div>
+                    </li>
+                }
+            </ul>
+            <Pagination Page="_result.Rooms.Page" PageSize="_result.Rooms.PageSize" TotalCount="_result.Rooms.TotalCount"
+                        Label="Room pages" OnPageChanged="GoToPageAsync" />
+        }
+    </div>
+</div>
+
+@code {
+    private StayForm _stay = new();
+    private StayForm _draft = new();
+    private SearchOptions? _options;
+    private bool _optionsFailed;
+    private Task _optionsLoading = Task.CompletedTask;
+    private RoomSearchResult? _result;
+    private ApiException? _error;
+    private List<string> _problems = [];
+    private RoomFilterValues _filters = new();
+    private int _page = 1;
+    private bool _loading;
+    private bool _focusStatus;
+    private string? _loadedKey;
+    private int _generation;
+    private ElementReference _status;
+
+    [SupplyParameterFromQuery(Name = "hotelId")] public string? HotelIdText { get; set; }
+    [SupplyParameterFromQuery(Name = "typeId")] public string? TypeIdText { get; set; }
+    [SupplyParameterFromQuery(Name = "amenityIds")] public string[]? AmenityIdTexts { get; set; }
+    [SupplyParameterFromQuery(Name = "maxRate")] public string? MaxRateText { get; set; }
+    [SupplyParameterFromQuery(Name = "guests")] public string? GuestsText { get; set; }
+    [SupplyParameterFromQuery(Name = "checkIn")] public string? CheckInText { get; set; }
+    [SupplyParameterFromQuery(Name = "checkOut")] public string? CheckOutText { get; set; }
+    [SupplyParameterFromQuery(Name = "page")] public string? PageText { get; set; }
+
+    /// <summary>Type, rate and amenities. Hotel and guests belong to the search bar.</summary>
+    private int FilterCount => _filters.ActiveCount - (_filters.HotelId is null ? 0 : 1) - (string.IsNullOrWhiteSpace(_filters.Guests) ? 0 : 1);
+
+    /// <summary>Type, rate and amenities, so that "Back to results" on the room page finds the same list.</summary>
+    private IEnumerable<KeyValuePair<string, string>> FilterQuery()
+    {
+        if (_filters.TypeId is { } type) yield return new("typeId", type.ToString(CultureInfo.InvariantCulture));
+        if (Blank(_filters.MaxRate) is { } rate) yield return new("maxRate", rate);
+        foreach (var id in _filters.AmenityIds.Order()) yield return new("amenityIds", id.ToString(CultureInfo.InvariantCulture));
+    }
+
+    protected override void OnInitialized() => _optionsLoading = LoadOptionsAsync();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The address is the state: any change of it, from a click, Back or a pasted link, comes through here.
+        var key = string.Join('|', HotelIdText, TypeIdText, string.Join(',', AmenityIdTexts ?? []), MaxRateText,
+            GuestsText, CheckInText, CheckOutText, PageText);
+        if (key == _loadedKey) return;
+        _loadedKey = key;
+
+        _problems = ReadAddress();
+        _draft = _stay.Clone();
+        if (_problems.Count > 0)
+        {
+            _generation++;
+            _result = null;
+            _error = null;
+            _loading = false;
+        }
+        else if (_stay.CheckIn is null && _stay.CheckOut is null)
+        {
+            await StartWithDefaultDatesAsync();
+        }
+        else
+        {
+            await SearchAsync();
         }
     }
 
-</div>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusStatus || _result is null) return;
+
+        _focusStatus = false;
+        try
+        {
+            await _status.FocusAsync();
+        }
+        catch (InvalidOperationException)
+        {
+            // No results to focus (empty state).
+        }
+    }
+
+    private async Task LoadOptionsAsync()
+    {
+        try
+        {
+            _options = await Catalog.GetSearchOptions();
+        }
+        catch (ApiException)
+        {
+            _optionsFailed = true;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>No dates in the address: today is the hotel's, so the first day comes from the server's hotel list.</summary>
+    private async Task StartWithDefaultDatesAsync()
+    {
+        _generation++;
+        _result = null;
+        _error = null;
+        _loading = true;
+        await _optionsLoading;
+        _loading = false;
+
+        var today = _stay.HotelId is { } id
+            ? _options?.Hotels.FirstOrDefault(h => h.Id == id)?.HotelToday
+            : _options?.Hotels.Count > 0 ? _options.Hotels.Min(h => h.HotelToday) : null;
+        if (today is not { } first)
+        {
+            _problems = ["Choose your check-in and check-out dates, then search."];
+            return;
+        }
+
+        _stay.CheckIn = first;
+        _stay.CheckOut = first.AddDays(1);
+        _stay.Guests ??= "1";
+        _draft = _stay.Clone();
+        GoTo(_filters, 1, replace: true);
+    }
+
+    /// <summary>Reads the address into the filters, the page and the stay. Returns what is wrong with it.</summary>
+    private List<string> ReadAddress()
+    {
+        var problems = new List<string>();
+
+        _filters = new RoomFilterValues { MaxRate = Blank(MaxRateText), Guests = Blank(GuestsText) };
+        if (Blank(HotelIdText) is { } hotel)
+            if (int.TryParse(hotel, NumberStyles.None, CultureInfo.InvariantCulture, out var hotelId)) _filters.HotelId = hotelId;
+            else problems.Add("The hotel in the address isn't valid.");
+        if (Blank(TypeIdText) is { } type)
+            if (int.TryParse(type, NumberStyles.None, CultureInfo.InvariantCulture, out var typeId)) _filters.TypeId = typeId;
+            else problems.Add("The room type in the address isn't valid.");
+        foreach (var text in AmenityIdTexts ?? [])
+            if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var amenityId)) _filters.AmenityIds.Add(amenityId);
+            else problems.Add("An amenity in the address isn't valid.");
+        problems.AddRange(_filters.Validate().Select(error => error.Key == "guests"
+            ? "Guests must be a whole number, 1 or more." : "Maximum rate must be a number above 0."));
+
+        // One guest unless the address says more: the same default as the home page.
+        _filters.Guests ??= "1";
+
+        _page = 1;
+        if (Blank(PageText) is { } page && (!int.TryParse(page, NumberStyles.None, CultureInfo.InvariantCulture, out _page) || _page < 1))
+            problems.Add("The page in the address isn't valid.");
+
+        _stay = new StayForm { HotelId = _filters.HotelId, Guests = _filters.Guests };
+        if (Blank(CheckInText) is null && Blank(CheckOutText) is null) return problems;
+
+        if (StayForm.ParseDate(CheckInText) is { } checkIn && StayForm.ParseDate(CheckOutText) is { } checkOut)
+        {
+            _stay.CheckIn = checkIn;
+            _stay.CheckOut = checkOut;
+            if (checkOut <= checkIn) problems.Add("Check-out must be after check-in.");
+        }
+        else problems.Add("Check-in and check-out must both be dates, like 2027-01-12.");
+        return problems;
+    }
+
+    private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private async Task SearchAsync()
+    {
+        var generation = ++_generation;
+        _error = null;
+        _result = null;
+        _loading = true;
+
+        // The server decides what is a valid stay and what is free. Guests are required from slice 4 on.
+        var search = new RoomSearch(_stay.CheckIn, _stay.CheckOut, _filters.GuestCount, _filters.HotelId, _filters.TypeId,
+            _filters.AmenityIds.Count == 0 ? null : _filters.AmenityIds.ToArray(), _filters.MaxRateAmount, _page);
+        try
+        {
+            var result = await Catalog.SearchRooms(search);
+            if (generation != _generation) return;
+            _result = result;
+        }
+        catch (ApiException e)
+        {
+            if (generation != _generation) return;
+            _error = e;
+        }
+
+        _loading = false;
+    }
+
+    private Task UpdateStayAsync()
+    {
+        // The search bar is a draft until "Search rooms": only then does the address change.
+        _stay = _draft.Clone();
+        _filters.HotelId = _stay.HotelId;
+        _filters.Guests = _stay.Guests;
+        GoTo(_filters, 1);
+        return Task.CompletedTask;
+    }
+
+    private Task ApplyFiltersAsync(RoomFilterValues values)
+    {
+        values.HotelId = _stay.HotelId;
+        values.Guests = _stay.Guests;
+        GoTo(values, 1);
+        return Task.CompletedTask;
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        GoTo(new RoomFilterValues { HotelId = _stay.HotelId, Guests = _stay.Guests }, 1);
+        return Task.CompletedTask;
+    }
+
+    private Task GoToPageAsync(int page)
+    {
+        _focusStatus = true;
+        GoTo(_filters, page);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Puts the state into the address; the new address then loads through <see cref="OnParametersSetAsync"/>.</summary>
+    private void GoTo(RoomFilterValues filters, int page, bool replace = false) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["hotelId"] = filters.HotelId,
+            ["typeId"] = filters.TypeId,
+            ["amenityIds"] = filters.AmenityIds.Count == 0 ? null : filters.AmenityIds.Order().ToArray(),
+            ["maxRate"] = Blank(filters.MaxRate),
+            ["guests"] = Blank(_stay.Guests ?? filters.Guests),
+            ["checkIn"] = _stay.CheckIn is { } a ? StayForm.Iso(a) : null,
+            ["checkOut"] = _stay.CheckOut is { } b ? StayForm.Iso(b) : null,
+            ["page"] = page > 1 ? page : null
+        }), replace: replace);
+}

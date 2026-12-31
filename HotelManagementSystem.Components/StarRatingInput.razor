@@ -1,0 +1,32 @@
+<fieldset class="rating-input" aria-describedby="@(Error is null ? null : $"{Id}-error")">
+    <legend>Your rating</legend>
+    <div class="rating-options">
+        @for (var i = 1; i <= 5; i++)
+        {
+            var star = i;
+            <label class="@(star <= Value ? "star star-on" : "star")">
+                <input type="radio" class="visually-hidden" id="@($"{Id}-{star}")" name="@Id" value="@star" required
+                       checked="@(Value == star)" disabled="@Disabled" @onchange="() => ValueChanged.InvokeAsync(star)" />
+                <Icon Name="IconName.Star" Size="32" />
+                <span class="visually-hidden">@(star == 1 ? "1 star" : $"{star} stars")</span>
+            </label>
+        }
+        @if (Value is { } chosen)
+        {
+            <span class="rating-chosen">@chosen of 5</span>
+        }
+    </div>
+    @if (Error is not null)
+    {
+        <p class="field-error" id="@($"{Id}-error")"><Icon Name="IconName.Warning" Size="16" /><span>@Error</span></p>
+    }
+</fieldset>
+
+@code {
+    /// <summary>Names the radio group; the radios are <c>{Id}-1</c> to <c>{Id}-5</c>.</summary>
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public int? Value { get; set; }
+    [Parameter] public EventCallback<int?> ValueChanged { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+}

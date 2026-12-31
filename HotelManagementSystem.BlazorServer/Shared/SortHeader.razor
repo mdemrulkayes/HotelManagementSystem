@@ -1,0 +1,11 @@
+<th scope="col" role="columnheader" aria-sort="@(Active ? (Descending ? "descending" : "ascending") : null)" class="@CssClass">
+    <button type="button" class="sort-button" @onclick="OnSort">@Label</button>
+</th>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public bool Descending { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public EventCallback OnSort { get; set; }
+}

@@ -1,30 +1,35 @@
-**/.classpath
-**/.dockerignore
-**/.env
+# Version control, editors and local tooling
 **/.git
-**/.gitignore
-**/.project
-**/.settings
-**/.toolstarget
 **/.vs
 **/.vscode
-**/*.*proj.user
-**/*.dbmdl
-**/*.jfm
-**/azds.yaml
+**/.idea
+**/.playwright-mcp
+**/*.user
+.github
+
+# Build and test output
 **/bin
-**/charts
-**/docker-compose*
-**/Dockerfile*
-**/node_modules
-**/npm-debug.log
 **/obj
-**/secrets.dev.yaml
-**/values.dev.yaml
-LICENSE
-README.md
-!**/.gitignore
-!.git/HEAD
-!.git/config
-!.git/packed-refs
-!.git/refs/heads/**
+**/TestResults
+artifacts
+
+# Secrets and local settings never enter an image
+**/.env
+**/.env.*
+config
+**/appsettings.*.local.json
+**/secrets.json
+**/*.pfx
+
+# Run-time data
+HotelManagementSystem.BlazorServer/wwwroot/RoomImages
+
+# Not needed to build the apps
+docs
+infra
+scripts
+tests
+**/Dockerfile*
+**/docker-compose*
+*.ps1
+*.md

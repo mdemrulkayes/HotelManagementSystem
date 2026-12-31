@@ -1,0 +1,771 @@
+/* Admin site only. Tokens and shared styles come from the component library. */
+
+.admin-shell {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    min-height: 100vh;
+}
+
+.admin-main {
+    width: 100%;
+    min-width: 0;
+    max-width: var(--content-max);
+    padding: var(--space-5) var(--space-6) var(--space-7);
+}
+
+.admin-main:focus,
+.auth-main:focus {
+    outline: none;
+}
+
+/* Navigation: a sidebar, or below 1024px a bar that opens a drawer */
+.sidebar,
+.drawer {
+    background: var(--ink);
+    color: var(--on-ink);
+}
+
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-3);
+}
+
+.sidebar nav,
+.drawer nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.sidebar-brand,
+.topbar-brand {
+    font-size: var(--text-lg);
+    font-weight: 600;
+}
+
+.sidebar-brand {
+    padding-inline: var(--space-3);
+    color: #fff;
+}
+
+.nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.nav-list a,
+.nav-signout,
+.nav-user {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+    padding-inline: var(--space-3);
+}
+
+.nav-signout {
+    width: 100%;
+    background: transparent;
+    font: 600 var(--text-md)/var(--leading-md) var(--font-body);
+    cursor: pointer;
+    border-width: 0;
+}
+
+.nav-list a,
+.nav-signout {
+    border-left: 3px solid transparent;
+    color: var(--on-ink);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.nav-list a:hover,
+.nav-signout:hover,
+.nav-list a.active {
+    background: rgb(255 255 255 / .1);
+    color: #fff;
+}
+
+.nav-list a.active {
+    border-left-color: var(--brass-light);
+}
+
+.nav-account {
+    padding-top: var(--space-3);
+    border-top: 1px solid rgb(255 255 255 / .2);
+}
+
+.sidebar :focus-visible,
+.drawer :focus-visible {
+    outline-color: var(--brass-light);
+}
+
+.topbar {
+    display: none;
+}
+
+.topbar-menu {
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+    font: 600 var(--text-md)/var(--leading-md) var(--font-body);
+}
+
+.drawer {
+    width: min(18rem, 85vw);
+    height: 100%;
+    max-height: 100%;
+    margin: 0 auto 0 0;
+    padding: var(--space-4) var(--space-3);
+    border: 0;
+}
+
+.drawer::backdrop {
+    background: var(--backdrop);
+}
+
+.drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-4);
+}
+
+.drawer .btn-icon:hover {
+    background: rgb(255 255 255 / .1);
+}
+
+@media (max-width: 1023px) {
+    .admin-shell {
+        display: block;
+    }
+
+    .sidebar {
+        display: none;
+    }
+
+    .topbar {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-2) var(--space-3);
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+    }
+
+    .admin-main {
+        padding: var(--space-4) var(--space-4) var(--space-7);
+    }
+}
+
+/* Account screens */
+.auth-main {
+    width: min(26rem, 100% - 2rem);
+    margin: var(--space-7) auto;
+}
+
+/* Server messages can carry one item per line */
+.banner-body p {
+    white-space: pre-line;
+}
+
+/* Room list */
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+.toolbar .field {
+    width: min(16rem, 100%);
+}
+
+.result-count {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.toolbar .result-count {
+    margin-left: auto;
+    align-self: center;
+}
+
+.sort-button {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.sort-button:hover {
+    text-decoration: underline;
+}
+
+th[aria-sort="ascending"] .sort-button::after {
+    content: " \2191";
+}
+
+th[aria-sort="descending"] .sort-button::after {
+    content: " \2193";
+}
+
+.thumb {
+    display: inline-block;
+    width: 4rem;
+    height: 3rem;
+}
+
+.thumb img,
+.thumb-none {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+}
+
+.thumb-none {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--neutral-bg);
+    color: var(--ink-muted);
+    font-size: 0.75rem;
+    line-height: 1;
+}
+
+.pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.data-table th,
+.data-table td {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+}
+
+.data-table thead th {
+    color: var(--ink-muted);
+    white-space: nowrap;
+}
+
+.data-table .num {
+    text-align: right;
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+.data-table .details span {
+    display: -webkit-box;
+    max-width: 30ch;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.row-actions .btn {
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+}
+
+.btn-delete {
+    color: var(--danger);
+}
+
+.badge-neutral { background: var(--neutral-bg); color: var(--ink-muted); }
+.badge-success { background: var(--success-bg); color: var(--success); }
+.badge-warning { background: var(--warning-bg); color: var(--warning); }
+
+/* Rows become labelled blocks where eight columns do not fit beside the sidebar. */
+@media (max-width: 1199px) {
+    .data-table,
+    .data-table tbody,
+    .data-table tr {
+        display: block;
+    }
+
+    .data-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .data-table tr {
+        padding-block: var(--space-2);
+        border-bottom: 1px solid var(--border-control);
+    }
+
+    .data-table th[data-label],
+    .data-table td[data-label] {
+        display: grid;
+        grid-template-columns: 8rem minmax(0, 1fr);
+        gap: var(--space-3);
+        border: 0;
+        padding-block: var(--space-1);
+        text-align: left;
+        white-space: normal;
+    }
+
+    .data-table td > .badge {
+        justify-self: start;
+    }
+
+    .data-table [data-label]::before {
+        content: attr(data-label);
+        color: var(--ink-muted);
+        font-weight: 400;
+    }
+}
+
+/* Room form */
+.room-form {
+    max-width: 52rem;
+}
+
+.field-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--space-4);
+}
+
+textarea {
+    resize: vertical;
+}
+
+input[type="file"] {
+    max-width: 100%;
+    min-height: var(--control-height);
+    font: inherit;
+}
+
+/* Looks like the secondary button; the input itself needs no box around it. */
+.photos input[type="file"] {
+    padding: 0;
+    border: 0;
+    background: none;
+}
+
+.photos input[type="file"]::file-selector-button {
+    min-height: var(--control-height);
+    margin-right: var(--space-3);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.photos {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+}
+
+.photos legend {
+    margin-bottom: var(--space-2);
+}
+
+.photo-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--space-4);
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.photo-list li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+/* No arches on the admin site */
+.theme-admin .arch {
+    aspect-ratio: 4 / 3;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+}
+
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.form-wait {
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.hotel-form {
+    max-width: 36rem;
+}
+
+.check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-height);
+}
+
+.check input {
+    width: 1.25rem;
+    height: 1.25rem;
+    accent-color: var(--primary);
+}
+
+.amenities {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-5);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+}
+
+.amenities legend {
+    width: 100%;
+}
+
+.amenities .field-error,
+.amenities .field-hint {
+    width: 100%;
+}
+
+.error-summary ul {
+    margin: 0;
+    padding-left: var(--space-4);
+}
+
+.error-summary a {
+    color: inherit;
+}
+
+.photo-image {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+}
+
+.photo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.photo-removed .photo-image {
+    opacity: .4;
+}
+
+.photo-note {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.photo-uploading progress {
+    width: 100%;
+}
+
+.catalog-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: var(--space-5);
+    align-items: start;
+}
+
+.catalog-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.catalog-add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-2);
+}
+
+.catalog-add .field {
+    flex: 1 1 12rem;
+}
+
+.catalog-status:empty {
+    display: none;
+}
+
+
+/* Profile */
+.profile {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 36rem;
+}
+
+.profile-facts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.profile-facts div {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr);
+    gap: var(--space-3);
+}
+
+.profile-facts dt {
+    font-weight: 600;
+}
+
+.profile-facts dd {
+    overflow-wrap: anywhere;
+}
+
+.from-account {
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.auth-panel .form-actions {
+    align-items: center;
+}
+
+/* Lost circuit: Blazor sets the state classes on this element */
+.reconnect {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--backdrop);
+}
+
+.reconnect.components-reconnect-show,
+.reconnect.components-reconnect-failed,
+.reconnect.components-reconnect-rejected,
+.reconnect.components-reconnect-paused {
+    display: grid;
+}
+
+.reconnect-box {
+    max-width: 24rem;
+    padding: var(--space-5);
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-dialog);
+}
+
+.reconnect-failed {
+    display: none;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+}
+
+.components-reconnect-failed .reconnect-failed,
+.components-reconnect-rejected .reconnect-failed {
+    display: flex;
+}
+
+.components-reconnect-failed .reconnect-trying,
+.components-reconnect-rejected .reconnect-trying {
+    display: none;
+}
+
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    background: var(--danger-bg);
+    border-top: 2px solid var(--danger);
+}
+
+#blazor-error-ui[style*="block"] {
+    display: flex !important;
+}
+
+/* Dashboard (A1): one panel divided by rules, not three cards */
+.dashboard-filters {
+    justify-content: flex-start;
+}
+
+.dashboard-period {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-md);
+    color: var(--ink-muted);
+}
+
+.dashboard-note {
+    margin: 0 0 var(--space-3);
+    color: var(--ink-muted);
+}
+
+.figures {
+    display: grid;
+    grid-template-columns: 1fr;
+}
+
+.figure {
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--border);
+}
+
+.figure:first-child {
+    border-top: 0;
+}
+
+.figure-label,
+.figure-note {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.figure-value {
+    margin: var(--space-1) 0 var(--space-2);
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    line-height: var(--leading-xl);
+}
+
+.meter {
+    display: block;
+    height: 0.5rem;
+    min-width: 6rem;
+    margin-bottom: var(--space-2);
+    background: var(--neutral-bg);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    overflow: hidden;
+}
+
+.meter-fill {
+    display: block;
+    height: 100%;
+    background: var(--primary);
+}
+
+.meter-cell {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.meter-cell .meter {
+    flex: 1;
+    margin: 0;
+}
+
+.dashboard-hotels {
+    margin-top: var(--space-5);
+    border-top: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+    .figures {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .figure {
+        padding: var(--space-3) var(--space-5);
+        border-top: 0;
+        border-left: 1px solid var(--border);
+    }
+
+    .figure:first-child {
+        padding-left: 0;
+        border-left: 0;
+    }
+}
+
+/* Bookings (A6): the reason an action is blocked, the review note under a list row, and the facts of a booking */
+.hint {
+    margin-top: var(--space-2);
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
+}
+
+.data-table .review-row td {
+    background: var(--warning-bg);
+    color: var(--warning);
+    font-size: var(--text-sm);
+}
+
+.panel > dl {
+    display: grid;
+    grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+}
+
+.panel > dl dt {
+    font-weight: 600;
+}
+
+.panel > dl dd {
+    overflow-wrap: anywhere;
+}
+
+/* Reviews (A7): the text wraps in full */
+.review-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-width: 40ch;
+}

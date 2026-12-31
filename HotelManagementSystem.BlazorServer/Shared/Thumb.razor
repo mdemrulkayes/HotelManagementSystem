@@ -1,0 +1,18 @@
+@* A room photo in a table: a flat square, with a plain "No photo" where there is none (ux 4.4). *@
+<span class="thumb">
+    @if (string.IsNullOrWhiteSpace(Src) || _failed)
+    {
+        <span class="thumb-none"><Icon Name="IconName.Image" /><span>No photo</span></span>
+    }
+    else
+    {
+        @* The room's name stands beside it. *@
+        <img src="@Src" alt="" loading="lazy" @onerror="() => _failed = true" />
+    }
+</span>
+
+@code {
+    private bool _failed;
+
+    [Parameter] public string? Src { get; set; }
+}

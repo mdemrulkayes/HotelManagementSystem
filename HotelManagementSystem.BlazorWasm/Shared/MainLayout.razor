@@ -1,16 +1,101 @@
-﻿@inherits LayoutComponentBase
-@inject IJSRuntime JsRuntime;
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject GuestAccount Account
+@inject SignInService SignInFlow
+@inject NavigationManager Navigation
+@inject ApiSettings Api
 
-<NavMenu />
-<div class="container-fluid">
+<SkipLink />
+<SiteHeader Brand="Hotel Reservations">
+    <li><NavLink href="rooms">Rooms</NavLink></li>
+    @if (Account.IsSignedIn)
+    {
+        <li><NavLink href="bookings">My bookings</NavLink></li>
+        <li>
+            <Disclosure CssClass="account">
+                <Summary><Icon Name="IconName.User" /><span class="account-name">@Account.DisplayName</span></Summary>
+                <ChildContent>
+                    <ul class="account-list">
+                        <li><NavLink href="profile">Profile</NavLink></li>
+                        <li><a class="menu-link" href="logout">Sign out</a></li>
+                    </ul>
+                </ChildContent>
+            </Disclosure>
+        </li>
+    }
+    else
+    {
+        <li><a class="menu-link" href="@SignInHref">Sign in</a></li>
+        @if (SignInFlow.Providers.Any(p => p.SupportsRegistration))
+        {
+            <li><NavLink href="registration">Register</NavLink></li>
+        }
+    }
+</SiteHeader>
+
+<main id="main" class="site-main" tabindex="-1">
+    @if (Api.BaseAddress is null)
+    {
+        <ErrorState Message="The site can't reach the hotel service right now. Try again later." />
+    }
+    @if (Account.SessionEnded)
+    {
+        <Banner Tone="Tone.Warning" Assertive="true" Text="Your session ended. Sign in again to continue.">
+            <Action>
+                <a class="btn btn-primary" href="@SignInHref">Sign in</a>
+            </Action>
+        </Banner>
+    }
+    else if (Account.IsBlocked && !InAccountGate)
+    {
+        <Banner Tone="Tone.Warning" Title="We couldn't connect your earlier bookings." Text="@LinkNotice.Explain(Account.Me!)">
+            <Action>
+                <a class="btn btn-secondary" href="logout">Sign out</a>
+            </Action>
+        </Banner>
+    }
+    @if (_signedOut && !Account.IsSignedIn)
+    {
+        <Banner Tone="Tone.Success" Text="You're signed out." OnDismiss="() => _signedOut = false" />
+    }
     @Body
-</div>
+</main>
+
+<footer class="site-footer">
+    <p>Prices in USD. Dates are local to each hotel.</p>
+</footer>
 
 @code {
+    private bool _signedOut;
+
+    [CascadingParameter(Name = "AccountGate")] private bool InAccountGate { get; set; }
+
+    /// <summary>Straight to the only provider, otherwise to the chooser; either way back to this page.</summary>
+    private string SignInHref
+    {
+        get
+        {
+            var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+            return SignInFlow.Providers is [var only]
+                ? SignInService.Href(only.Key, path)
+                : $"login?returnUrl={Uri.EscapeDataString(path)}";
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
-        base.OnInitialized();
+        Account.Changed += Refresh;
+        Navigation.LocationChanged += OnLocationChanged;
+        _signedOut = await Account.TakeSignedOutNoticeAsync();
+    }
 
-        await JsRuntime.InvokeVoidAsync("fbAsyncInit");
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) => Refresh();
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Account.Changed -= Refresh;
+        Navigation.LocationChanged -= OnLocationChanged;
     }
 }

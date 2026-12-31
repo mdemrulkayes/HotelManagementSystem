@@ -1,0 +1,40 @@
+@page "/authentication/{action}"
+@using Microsoft.AspNetCore.Components.WebAssembly.Authentication
+@inject SignInService SignIn
+
+@* The return addresses of the provider (architecture 4.8). *@
+
+<div class="narrow">
+    @if (SignIn.Current is not { } provider)
+    {
+        <h1>Sign in</h1>
+        <ErrorState Message="@SignInText.Unavailable" />
+        <p><a href="rooms">Browse rooms</a></p>
+    }
+    else
+    {
+        <RemoteAuthenticatorView Action="@Action">
+            <LoggingIn><h1>Sign in</h1><p role="status">Opening sign-in...</p></LoggingIn>
+            <CompletingLoggingIn><h1>Sign in</h1><p role="status">Signing you in...</p></CompletingLoggingIn>
+            <LogInFailed>
+                <h1>Sign-in didn't finish</h1>
+                <p role="alert">Nothing was changed.</p>
+                <p class="page-actions">
+                    <a class="btn btn-primary" href="@SignInService.Href(provider.Key)">Try again</a>
+                    <a class="btn btn-secondary" href="">Go home</a>
+                </p>
+            </LogInFailed>
+            <LogOut><h1>Sign out</h1><p role="status">Signing out...</p></LogOut>
+            <CompletingLogOut><h1>Sign out</h1><p role="status">Signing out...</p></CompletingLogOut>
+            <LogOutFailed>
+                <h1>Sign out</h1>
+                <ErrorState Message="Sign-out didn't finish. Close this tab to end your session." />
+            </LogOutFailed>
+            <LogOutSucceeded><h1>You're signed out</h1><p><a href="">Go to the home page</a></p></LogOutSucceeded>
+        </RemoteAuthenticatorView>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Action { get; set; }
+}

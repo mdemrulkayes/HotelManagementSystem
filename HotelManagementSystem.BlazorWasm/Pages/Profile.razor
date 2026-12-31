@@ -1,0 +1,79 @@
+@page "/profile"
+@attribute [Authorize]
+@inject GuestAccount Account
+
+<PageTitle>Profile - Hotel Reservations</PageTitle>
+
+<div class="narrow">
+    <PageHeader Title="Profile" />
+    <div class="panel form">
+        <dl class="account-facts">
+            <dt>Name</dt>
+            <dd>@(Account.Me?.Name ?? "Not provided") <span>(from your account)</span></dd>
+            <dt>Email</dt>
+            <dd>@(Account.Me?.Email ?? "Not provided") <span>(from your account)</span></dd>
+        </dl>
+
+        @if (_saved)
+        {
+            <Banner Tone="Tone.Success" Text="Phone number saved." OnDismiss="() => _saved = false" />
+        }
+        @if (_error is not null)
+        {
+            <ErrorState Message="@_error.Message" ReferenceId="@_error.ReferenceId" />
+        }
+
+        <form class="form" @onsubmit="SaveAsync" novalidate>
+            <Field Label="Phone" Id="phone" Optional="true" Error="@_phoneError">
+                <input @attributes="context.Attributes" @bind="_phone" type="tel" autocomplete="tel" />
+            </Field>
+            <Button Type="submit" Label="Save phone" Busy="_busy" BusyLabel="Saving..." />
+        </form>
+
+        @if (Account.Me?.AccountUrl is { } address)
+        {
+            <p>
+                <a class="account-link" href="@address" target="_blank" rel="noopener">
+                    Manage password and account at @Account.Me.ProviderName
+                    <Icon Name="IconName.External" Size="16" /><span class="visually-hidden"> (opens in a new tab)</span>
+                </a>
+            </p>
+        }
+    </div>
+</div>
+
+@code {
+    private string? _phone;
+    private string? _phoneError;
+    private ApiException? _error;
+    private bool _saved;
+    private bool _busy;
+
+    protected override void OnInitialized() => _phone = Account.Me?.Phone;
+
+    private async Task SaveAsync()
+    {
+        if (_busy) return;
+
+        _busy = true;
+        _saved = false;
+        _phoneError = null;
+        _error = null;
+        try
+        {
+            await Account.SavePhoneAsync(_phone);
+            _phone = Account.Me?.Phone;
+            _saved = !Account.SessionEnded;
+        }
+        catch (ApiException e) when (e.Status == System.Net.HttpStatusCode.BadRequest)
+        {
+            _phoneError = e.Message;
+        }
+        catch (ApiException e)
+        {
+            _error = e;
+        }
+
+        _busy = false;
+    }
+}

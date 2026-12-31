@@ -1,0 +1,13 @@
+@* A bar with its value in text beside it, so the figure never depends on the bar (UX-02). The value may pass 100. *@
+<span class="meter" role="meter" aria-label="@Label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Now" aria-valuetext="@Text">
+    <span class="meter-fill" style="width: @Width%"></span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public decimal Percent { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    private string Now => Percent.ToString("0.#", CultureInfo.InvariantCulture);
+    private string Text => Now + " percent";
+    private string Width => Math.Min(100m, Math.Max(0m, Percent)).ToString("0.#", CultureInfo.InvariantCulture);
+}

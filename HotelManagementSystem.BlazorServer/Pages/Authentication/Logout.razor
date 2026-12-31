@@ -1,19 +1,7 @@
-﻿@page "/logout"
-@using HotelManagementSystem.BlazorServer.Services
-@inject IAuthenticationService AuthenticationService;
-@inject NavigationManager NavigationManager;
+@page "/logout"
+@layout AuthenticationLayout
+@attribute [Authorize]
 
-@attribute [Authorize(Roles = "Admin,Developer")]
-
-<div class="row mt-4">
-    <h3>logging out..</h3>
-</div>
-
-@functions
-{
-    protected override async Task OnInitializedAsync()
-    {
-        await AuthenticationService.Logout();
-        NavigationManager.NavigateTo("login");
-    }
-}
+<PageTitle>Sign out - Hotel Admin</PageTitle>
+<PageHeader Title="Sign out" />
+<SignOutForm />

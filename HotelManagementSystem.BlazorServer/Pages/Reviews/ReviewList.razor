@@ -1,0 +1,236 @@
+@page "/reviews"
+@attribute [Authorize(Roles = AdminAccess.AdminOnly)]
+@implements IDisposable
+@using System.Threading
+@using Business.Catalog
+@using Business.Reviews
+@using Common.Contracts.Catalog
+@using Common.Contracts.Shared
+@using Microsoft.Extensions.Logging
+@inject IReviewAdminService Reviews
+@inject IHotelAdminService Hotels
+@inject AuthenticationStateProvider State
+@inject ILogger<ReviewList> Logger
+
+<PageTitle>Reviews - Hotel Admin</PageTitle>
+<PageHeader Title="Reviews" HeadingId="page-title" />
+
+@if (_success is not null)
+{
+    <Banner Tone="Tone.Success" Text="@_success" OnDismiss="() => _success = null" />
+}
+@if (_actionError is not null)
+{
+    <Banner Tone="Tone.Danger" Text="@_actionError" ReferenceId="@_actionReference" />
+}
+@if (_hotelsFailed)
+{
+    <Banner Tone="Tone.Warning" Text="The hotel filter could not be loaded. The list still works." />
+}
+
+<form class="toolbar" role="search" aria-label="Filter reviews" @onsubmit:preventDefault>
+    @if (!_hotelsFailed)
+    {
+        <div class="field">
+            <label class="field-label" for="filter-hotel">Hotel</label>
+            <select id="filter-hotel" value="@_hotelId?.ToString()" @onchange="OnHotelAsync">
+                <option value="">All</option>
+                @foreach (var hotel in _hotels)
+                {
+                    <option value="@hotel.Id">@hotel.Name</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="field">
+        <label class="field-label" for="filter-show">Show</label>
+        <select id="filter-show" value="@ShowValue" @onchange="OnShowAsync">
+            <option value="">All</option>
+            <option value="visible">Visible</option>
+            <option value="hidden">Hidden</option>
+        </select>
+    </div>
+    <p role="status" class="result-count">@Count</p>
+</form>
+
+@if (_loadMessage is not null)
+{
+    <ErrorState Message="@_loadMessage" ReferenceId="@_referenceId" OnRetry="LoadAsync" />
+}
+else if (_result is null)
+{
+    <LoadingState What="reviews" />
+}
+else if (_result.TotalCount == 0 && !Filtered)
+{
+    <EmptyState Title="No reviews yet." Text="Reviews appear here when guests review a finished stay." />
+}
+else if (_result.TotalCount == 0)
+{
+    <EmptyState Title="No reviews match these filters." Text="Change a filter to see more reviews.">
+        <Button Variant="ButtonVariant.Secondary" Label="Clear filters" OnClick="_ => ClearAsync()" />
+    </EmptyState>
+}
+else
+{
+    @* The focus target after paging. Outside the table: a focusable caption is not allowed in role="table". *@
+    <p id="reviews-caption" class="visually-hidden" tabindex="-1">Reviews, newest first</p>
+    <table class="data-table review-table" role="table" aria-labelledby="reviews-caption">
+        <thead role="rowgroup">
+            <tr role="row">
+                <th scope="col" role="columnheader">Date</th>
+                <th scope="col" role="columnheader">Hotel and room</th>
+                <th scope="col" role="columnheader">Guest</th>
+                <th scope="col" role="columnheader">Stars</th>
+                <th scope="col" role="columnheader">Review</th>
+                <th scope="col" role="columnheader">State</th>
+                <th scope="col" role="columnheader">Action</th>
+            </tr>
+        </thead>
+        <tbody role="rowgroup">
+            @foreach (var review in _result.Items)
+            {
+                <tr role="row" @key="review.Id">
+                    <td role="cell" class="nowrap" data-label="Date">@review.Date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</td>
+                    <th scope="row" role="rowheader" data-label="Hotel and room">@review.HotelName, @review.RoomName</th>
+                    <td role="cell" data-label="Guest">@review.FirstName</td>
+                    <td role="cell" class="nowrap" data-label="Stars">
+                        <span aria-hidden="true">@(new string('★', review.Stars))@(new string('☆', 5 - review.Stars))</span>
+                        <span class="visually-hidden">@review.Stars of 5 stars</span>
+                    </td>
+                    <td role="cell" class="review-text" data-label="Review">@review.Text</td>
+                    <td role="cell" data-label="State">
+                        <span class="badge @(review.IsHidden ? "badge-warning" : "badge-success")">@(review.IsHidden ? "Hidden" : "Visible")</span>
+                    </td>
+                    <td role="cell" data-label="Action">
+                        <Button Variant="ButtonVariant.Secondary" Disabled="@(_busyId is not null)"
+                                OnClick="_ => SetAsync(review, !review.IsHidden)">
+                            @(review.IsHidden ? "Restore" : "Hide")<span class="visually-hidden">@($" review by {review.FirstName} of {review.RoomName}")</span>
+                        </Button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <Pager Page="_page" PageSize="_result.PageSize" TotalCount="_result.TotalCount" Label="Review pages" OnPage="PageAsync" />
+}
+
+@code {
+    private readonly CancellationTokenSource _leaving = new();
+    private IReadOnlyList<LookupItem> _hotels = [];
+    private PagedResult<ReviewRow>? _result;
+    private int? _hotelId;
+    private bool? _hidden;
+    private int _page = 1;
+    private int? _busyId;
+    private bool _hotelsFailed;
+    private string? _success;
+    private string? _actionError;
+    private string? _actionReference;
+    private string? _referenceId;
+    private string? _loadMessage;
+
+    private bool Filtered => _hotelId is not null || _hidden is not null;
+    private string ShowValue => _hidden switch { true => "hidden", false => "visible", _ => "" };
+    private string Count => _result is null ? "" : _result.TotalCount == 1 ? "1 review" : $"{_result.TotalCount} reviews";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The route already refuses others; this keeps the data unread if the page is ever rendered elsewhere.
+        if (await AdminAccess.ActorAsync(State) is null) return;
+
+        var (hotels, options) = await AdminCalls.QueryAsync(State, Logger, "loading the hotel filter",
+            a => Hotels.ListOptionsAsync(a, _leaving.Token), _leaving.Token);
+        if (options.Ok) _hotels = hotels!; else _hotelsFailed = true;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _referenceId = _loadMessage = null;
+        _result = null;
+        var (page, outcome) = await AdminCalls.QueryAsync(State, Logger, "loading the reviews",
+            a => Reviews.ListAsync(a, _hotelId, _hidden, _page, _leaving.Token), _leaving.Token);
+        if (outcome.Ok)
+        {
+            if (page!.Items.Count == 0 && page.TotalCount > 0 && _page > 1)
+            {
+                _page = Math.Max(1, (page.TotalCount + page.PageSize - 1) / page.PageSize);
+                await LoadAsync();
+                return;
+            }
+            _result = page;
+        }
+        else
+        {
+            _loadMessage = outcome.Message;
+            _referenceId = outcome.ReferenceId;
+        }
+    }
+
+    private async Task SetAsync(ReviewRow review, bool hide)
+    {
+        if (_busyId is not null) return;
+        _busyId = review.Id;
+        _success = _actionError = _actionReference = null;
+        try
+        {
+            var result = await AdminCalls.RunAsync(State, Logger, "changing a review",
+                a => Reviews.SetHiddenAsync(a, review.Id, hide, _leaving.Token), _leaving.Token);
+            if (result.Ok)
+                _success = hide ? "Review hidden. It no longer counts in the rating." : "Review restored. It counts in the rating again.";
+            else
+            {
+                _actionError = result.Message;
+                _actionReference = result.ReferenceId;
+            }
+
+            // Reload either way: after a refusal the row may be gone or changed by someone else.
+            var keep = _success;
+            await LoadAsync();
+            _success = keep;
+        }
+        finally
+        {
+            _busyId = null;
+        }
+    }
+
+    private Task OnHotelAsync(ChangeEventArgs e)
+    {
+        _hotelId = int.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        return RefilterAsync();
+    }
+
+    private Task OnShowAsync(ChangeEventArgs e)
+    {
+        _hidden = e.Value?.ToString() switch { "hidden" => true, "visible" => false, _ => null };
+        return RefilterAsync();
+    }
+
+    private Task ClearAsync()
+    {
+        _hotelId = null;
+        _hidden = null;
+        return RefilterAsync();
+    }
+
+    private Task RefilterAsync()
+    {
+        _page = 1;
+        _success = _actionError = null;
+        return LoadAsync();
+    }
+
+    private Task PageAsync(int page)
+    {
+        _page = page;
+        return LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        _leaving.Cancel();
+        _leaving.Dispose();
+    }
+}

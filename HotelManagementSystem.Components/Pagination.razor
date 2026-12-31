@@ -1,0 +1,20 @@
+<nav class="pagination" aria-label="@Label">
+    <Button Variant="ButtonVariant.Secondary" Disabled="Page <= 1" OnClick="_ => OnPageChanged.InvokeAsync(Page - 1)">
+        <Icon Name="IconName.ChevronLeft" Size="16" />Previous<span class="visually-hidden"> page</span>
+    </Button>
+    <span class="pagination-position" aria-current="page">Page @Page of @Pages</span>
+    <Button Variant="ButtonVariant.Secondary" Disabled="Page >= Pages" OnClick="_ => OnPageChanged.InvokeAsync(Page + 1)">
+        Next<span class="visually-hidden"> page</span><Icon Name="IconName.ChevronRight" Size="16" />
+    </Button>
+</nav>
+
+@code {
+    [Parameter] public int Page { get; set; } = 1;
+    [Parameter, EditorRequired] public int PageSize { get; set; }
+    [Parameter, EditorRequired] public int TotalCount { get; set; }
+    [Parameter] public string Label { get; set; } = "Pages";
+    /// <summary>Gets the page to show.</summary>
+    [Parameter] public EventCallback<int> OnPageChanged { get; set; }
+
+    private int Pages => PageSize <= 0 ? 1 : Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
+}

@@ -1,0 +1,41 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<div class="@($"disclosure {CssClass}")" @onkeydown="OnKeyDownAsync">
+    <button @ref="_button" type="button" class="disclosure-button" aria-expanded="@(_open ? "true" : "false")"
+            aria-controls="@_id" @onclick="() => _open = !_open">
+        @Summary
+    </button>
+    <div id="@_id" class="disclosure-panel" hidden="@(!_open)">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    private readonly string _id = $"disclosure-{Guid.NewGuid():N}";
+    private ElementReference _button;
+    private bool _open;
+
+    /// <summary>The button's content.</summary>
+    [Parameter, EditorRequired] public RenderFragment Summary { get; set; } = default!;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        _open = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (args.Key != "Escape" || !_open) return;
+
+        _open = false;
+        await _button.FocusAsync();
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

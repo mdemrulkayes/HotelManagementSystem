@@ -1,0 +1,17 @@
+<p class="rating">
+    <span class="stars" aria-hidden="true">
+        @for (var star = 1; star <= 5; star++)
+        {
+            <span class="@(star <= Filled ? "star star-on" : "star")"><Icon Name="IconName.Star" Size="18" /></span>
+        }
+    </span>
+    <span class="rating-text">@Text</span>
+</p>
+
+@code {
+    /// <summary>0 to 5. The stars are decoration, rounded to whole ones; <see cref="Text"/> says the value.</summary>
+    [Parameter, EditorRequired] public decimal Value { get; set; }
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+
+    private int Filled => (int)Math.Round(Value, MidpointRounding.AwayFromZero);
+}

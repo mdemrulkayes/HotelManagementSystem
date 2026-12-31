@@ -1,0 +1,16 @@
+<Banner Tone="Tone.Danger" Title="@Title" Text="@Message" ReferenceId="@ReferenceId">
+    <Action>
+        @if (OnRetry.HasDelegate)
+        {
+            <Button Variant="ButtonVariant.Secondary" Label="Try again" OnClick="_ => OnRetry.InvokeAsync()" />
+        }
+    </Action>
+</Banner>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    /// <summary>Text for people. Never exception text.</summary>
+    [Parameter, EditorRequired] public string Message { get; set; } = "";
+    [Parameter] public string? ReferenceId { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+}
